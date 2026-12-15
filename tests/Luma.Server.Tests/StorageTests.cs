@@ -52,4 +52,32 @@ public sealed class StorageTests
         await f.ScanAsync(force: true);
         Assert.Empty(await Duplicates.GroupsAsync(f.Database, 1, "all", null, null, default));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cleanup_reserves_the_retained_file_and_rechecks_content_before_staging(bool changed)
+    {
+        await using var f = await PipelineFixture.CreateAsync();
+        f.Root.Writable = true;
+        var operations = new Luma.Server.Features.Files.FileOperations(f.Database, f.Options);
+        var worker = new Luma.Server.Features.Files.FileOperationWorker(operations, f.Database,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Luma.Server.Features.Files.FileOperationWorker>.Instance);
+        await File.WriteAllTextAsync(Path.Combine(f.Root.Path, "a.jpg"), "hello");
+        await File.WriteAllTextAsync(Path.Combine(f.Root.Path, "b.jpg"), "hello");
+        await f.ScanAsync();
+        await Duplicates.ScanAsync(f.Database, f.Options, 1, 0, default);
+        var group = Assert.Single(await Duplicates.GroupsAsync(f.Database, 1, "image", null, null, default));
+        var keep = group.Copies[0];
+        var remove = group.Copies[1];
+        await Duplicates.QueueAsync(new(1, remove.Id, keep.Id, group.Hash, false), f.Database, operations, default);
+        await Assert.ThrowsAsync<Luma.Server.Http.ApiRequestException>(() =>
+            operations.QueueAsync(new(1, "delete", keep.RelativePath), default));
+        if (changed) await File.WriteAllTextAsync(Path.Combine(f.Root.Path, keep.RelativePath), "other");
+        var job = await worker.ClaimAsync(default);
+        Assert.NotNull(job);
+        await worker.ExecuteOperationAsync(job, false, default);
+        Assert.True(File.Exists(Path.Combine(f.Root.Path, keep.RelativePath)));
+        Assert.Equal(changed, File.Exists(Path.Combine(f.Root.Path, remove.RelativePath)));
+    }
 }

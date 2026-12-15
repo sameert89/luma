@@ -97,6 +97,9 @@ public sealed class FileOperations(Database database, IndexingOptions options, F
         if (active.Length >= 500) throw new ApiRequestException(409, "queue_full", "Wait for queued file operations to finish before adding more.");
         static bool Overlaps(string a, string b) => a == b || a.StartsWith(b + '/', StringComparison.Ordinal) || b.StartsWith(a + '/', StringComparison.Ordinal);
         var paths = new[] { operation.Source, operation.Destination }.OfType<string>().Select(root.Key).ToArray();
+        if (active.Any(other => other.RetainPath != null && paths.Any(path => Overlaps(path, root.Key(other.RetainPath)))))
+            throw new ApiRequestException(409, "path_busy", "A queued operation already uses this file or destination. Wait for it to finish.");
+        if (retainPath != null) paths = [.. paths, root.Key(retainPath)];
         if (active.Any(other => new[] { other.Source, other.Destination }.OfType<string>().Any(path => paths.Any(candidate => Overlaps(candidate, root.Key(path))))))
             throw new ApiRequestException(409, "path_busy", "A queued operation already uses this file or destination. Wait for it to finish.");
         var uploads = await db.QueryAsync<string>(new CommandDefinition("SELECT Target FROM UploadSessions WHERE LibraryId=@Id AND State IN ('waitingForClient','paused','finalizing') LIMIT 129", root, tx, cancellationToken: ct));
