@@ -326,7 +326,7 @@ export function App() {
         `/api/folders?${new URLSearchParams({ ...(filters.libraryId ? { libraryId: String(filters.libraryId) } : {}), ...(filters.folderId ? { parentId: String(filters.folderId) } : {}), ...(folderCursor ? { cursor: folderCursor } : {}), limit: '48', sort: folderSort, order: folderOrder })}`,
         signal,
       ),
-    enabled: !!(filters.folderId || library?.rootFolderId),
+    enabled: section !== 'storage' && !!(filters.folderId || library?.rootFolderId),
     gcTime: 0,
   })
   const [initialLibrary, setInitialLibrary] = useState<Library | null>(null)
@@ -990,7 +990,13 @@ export function App() {
             ) : showBackgroundJobs && section !== 'reels' && section !== 'help' ? (
               <BackgroundJobsButton
                 compact
-                libraryId={home ? undefined : (filters.libraryId ?? folders.data?.current.libraryId)}
+                libraryId={
+                  section === 'storage'
+                    ? (filters.libraryId ?? libraries.data?.[0]?.id)
+                    : home
+                      ? undefined
+                      : (filters.libraryId ?? folders.data?.current.libraryId)
+                }
               />
             ) : undefined
           }
@@ -1151,6 +1157,7 @@ export function App() {
               <Storage
                 libraries={libraries.data ?? []}
                 initialLibrary={filters.libraryId}
+                switchLibrary={id => apply({ libraryId: id }, 'storage')}
                 restoreTop={restoreScrollTop}
                 open={openViewer}
                 locate={(libraryId, folderId, id) => {
@@ -1494,7 +1501,11 @@ export function App() {
       {active && (
         <Viewer
           active={active}
-          filters={slideshowFilters ?? galleryFilters}
+          filters={
+            section === 'storage'
+              ? { libraryId: active.libraryId, folderId: active.folderId }
+              : (slideshowFilters ?? galleryFilters)
+          }
           startSlideshow={slideshowStart}
           onChange={item => {
             activeRef.current = item

@@ -16,6 +16,7 @@ type Page = components['schemas']['StoragePage']
 type Props = {
   libraries: Library[]
   initialLibrary?: number
+  switchLibrary: (id: number) => void
   restoreTop: number
   open: (item: Media) => void
   locate: (library: number, folder: number, id?: number) => void
@@ -34,7 +35,7 @@ const colors = [
   'text-line',
 ]
 type View = { library?: number; kind: string; files: boolean; expanded: boolean; cursors: string[]; highlight?: number }
-export default function Storage({ libraries, initialLibrary, open, locate, restoreTop }: Props) {
+export default function Storage({ libraries, initialLibrary, switchLibrary, open, locate, restoreTop }: Props) {
   const [view, setView] = useState<View>(
     () =>
       history.state?.storageView ?? {
@@ -121,7 +122,7 @@ export default function Storage({ libraries, initialLibrary, open, locate, resto
             className="w-auto"
             aria-label={t('app:app.library')}
             value={libraryId}
-            onChange={e => change({ library: Number(e.target.value) })}
+            onChange={e => switchLibrary(Number(e.target.value))}
           >
             {libraries.map(l => (
               <option value={l.id} key={l.id}>

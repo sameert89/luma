@@ -387,7 +387,7 @@ export function Gallery({
                   >
                     <button
                       data-media-id={item.id}
-                      className="block w-full text-left"
+                      className="block w-full text-left focus:outline-2 focus:-outline-offset-2 focus:outline-accent"
                       aria-label={t(selecting ? 'browse:gallery.select' : 'browse:gallery.open', {
                         value1: item.fileName,
                       })}

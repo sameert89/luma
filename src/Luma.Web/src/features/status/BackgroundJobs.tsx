@@ -111,6 +111,6 @@ function useScanRefresh(libraryId?: number) {
   const checkpoint = scanCheckpoint(scan)
   useEffect(() => {
     if (!checkpoint) return
-    for (const key of ['media', 'folders', 'libraries']) void client.invalidateQueries({ queryKey: [key] })
+    for (const key of ['media', 'folders', 'libraries', 'storage']) void client.invalidateQueries({ queryKey: [key] })
   }, [client, checkpoint])
 }
