@@ -80,4 +80,21 @@ public sealed class StorageTests
         Assert.True(File.Exists(Path.Combine(f.Root.Path, keep.RelativePath)));
         Assert.Equal(changed, File.Exists(Path.Combine(f.Root.Path, remove.RelativePath)));
     }
+
+    [Fact]
+    public async Task Equal_size_files_page_across_kinds_without_duplicates_or_source_access()
+    {
+        await using var f = await PipelineFixture.CreateAsync();
+        for (var i = 0; i < 35; i++)
+            await File.WriteAllBytesAsync(Path.Combine(f.Root.Path, i + (i % 2 == 0 ? ".jpg" : ".txt")), new byte[10]);
+        await f.ScanAsync();
+        Directory.Move(f.Root.Path, f.Root.Path + "-offline");
+        var first = await StorageEndpoints.GetAsync(f.Database, f.Options, 1, "all", true, null, null, default);
+        Assert.True(first.More);
+        var last = first.Items[^1];
+        var next = await StorageEndpoints.GetAsync(f.Database, f.Options, 1, "all", true, last.Bytes, last.Id, default);
+        Assert.False(next.More);
+        Assert.Equal(35, first.Items.Concat(next.Items).DistinctBy(x => x.Id).Count());
+        Assert.Equal(350, next.Total);
+    }
 }

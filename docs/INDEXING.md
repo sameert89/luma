@@ -26,7 +26,7 @@ Persist run ID, root, state, counters, timestamps and per-file failures. One act
 
 On restart mark running scans interrupted and schedule a fresh traversal; idempotent upserts converge without duplicates. Reconcile missing rows and mark the run complete in one transaction, checking the run still owns the root. Background jobs are durable SQLite state; channels contain only bounded ready work. A persisted job claim has a lease, returned to pending after expiry/restart. Commit outcomes before acknowledging work.
 
-Unsupported files are counted as skipped, without media rows. Corrupt supported files retain a media row with processing status failed and a bounded diagnostic code; continue scanning. Do not expose absolute paths or tool stderr in public errors. Three retries with 5 s, 30 s and 5 min delay for transient processing failures; permanent unsupported/corrupt failures await explicit retry or source revision change. Missing/unavailable sources await the next scan. Retry is idempotent for `(mediaId, sourceRevision, variantVersion)`.
+Unsupported files are counted as skipped, without media rows. Discovery records their folder, name, size and scan ID in StorageOthers. A successful scan reconciles these records only inside its scope. Corrupt supported files retain a media row with processing status failed and a bounded diagnostic code; continue scanning. Do not expose absolute paths or tool stderr in public errors. Three retries with 5 s, 30 s and 5 min delay for transient processing failures; permanent unsupported/corrupt failures await explicit retry or source revision change. Missing/unavailable sources await the next scan. Retry is idempotent for `(mediaId, sourceRevision, variantVersion)`.
 
 ## Initial formats
 
@@ -135,3 +135,11 @@ including descendants of removed immediate folders; failed/cancelled/inaccessibl
 traversals never reconcile missing entries. Removed books retain metadata and
 progress and recover the same identity when the path reappears. Interrupted jobs
 resume after restart; durable dirty hints wait behind active comic/file jobs.
+
+## Storage analysis
+
+StorageTotals records direct bytes by folder and kind. SQLite triggers maintain the counters for discovery and file operations. The storage query joins visible folders through FolderAncestry to assign each descendant to one root child. Files directly in the library root have their own bucket. After upgrading, a successful full scan marks coverage of unsupported files complete. The count represents logical bytes and includes separate directory entries for hard links.
+
+The duplicate scan runs only on request. Each POST to /api/storage/scan reads up to 32 uncached candidates with nonzero sizes shared by other visible media. The client advances the media ID cursor and can cancel the current request. One reader streams XXH3-128 digests into StorageHashes. A digest is reusable only for its source revision. Group queries use the index, including after cancellation.
+
+The file worker reserves the retained path against conflicting operations and compares both files byte for byte before staging a removal. Existing write permissions, recovery and recycle rules apply. Recycle bin contents can still occupy disk space.
