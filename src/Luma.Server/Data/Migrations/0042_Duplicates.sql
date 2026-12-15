@@ -1,0 +1,6 @@
+CREATE TABLE StorageHashes (
+    MediaId INTEGER PRIMARY KEY REFERENCES Media(Id) ON DELETE CASCADE,
+    Revision INTEGER NOT NULL, Xxh128 BLOB NOT NULL
+);
+CREATE INDEX IX_StorageHashes_Group ON StorageHashes(Xxh128);
+ALTER TABLE FileOperations ADD COLUMN RetainPath TEXT;

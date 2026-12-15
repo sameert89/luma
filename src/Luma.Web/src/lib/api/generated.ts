@@ -704,6 +704,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetStorage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ScanDuplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetDuplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CleanDuplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/panels/recently-added": {
         parameters: {
             query?: never;
@@ -1337,6 +1401,16 @@ export interface components {
             language: string;
             kind: string;
         };
+        Cleanup: {
+            /** Format: int64 */
+            libraryId: number;
+            /** Format: int64 */
+            removeId: number;
+            /** Format: int64 */
+            keepId: number;
+            hash: string;
+            permanent: boolean;
+        };
         CollectionTagPage: {
             items: components["schemas"]["TagSummary"][];
             nextCursor: string | null;
@@ -1427,6 +1501,25 @@ export interface components {
         };
         CreateTagRequest: {
             name: string;
+        };
+        DuplicateCopy: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            folderId: number;
+            relativePath: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: int64 */
+            sourceRevision: number;
+        };
+        DuplicateGroup: {
+            hash: string;
+            /** Format: int64 */
+            extraBytes: number;
+            /** Format: int64 */
+            count: number;
+            copies: components["schemas"]["DuplicateCopy"][];
         };
         FileCapabilities: {
             accessConfigured: boolean;
@@ -1823,6 +1916,15 @@ export interface components {
             /** Format: int64 */
             id: number;
         };
+        ScanBatch: {
+            /** Format: int64 */
+            next: number;
+            /** Format: int32 */
+            checked: number;
+            /** Format: int32 */
+            skipped: number;
+            more: boolean;
+        };
         ScanFailure: {
             /** Format: int64 */
             id: number;
@@ -1891,6 +1993,23 @@ export interface components {
             /** Format: int32 */
             schemaVersion: number;
             version: string;
+        };
+        StorageEntry: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            folderId?: number;
+            name?: string;
+            kind?: string;
+            /** Format: int64 */
+            bytes?: number;
+        };
+        StoragePage: {
+            /** Format: int64 */
+            total: number;
+            scanned: boolean;
+            items: components["schemas"]["StorageEntry"][];
+            more: boolean;
         };
         TagGroupPage: {
             items: components["schemas"]["TagSummary"][];
@@ -3444,6 +3563,104 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GetStorage: {
+        parameters: {
+            query: {
+                libraryId: number;
+                kind: string;
+                files: boolean;
+                bytes?: number;
+                id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoragePage"];
+                };
+            };
+        };
+    };
+    ScanDuplicates: {
+        parameters: {
+            query: {
+                libraryId: number;
+                after: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanBatch"];
+                };
+            };
+        };
+    };
+    GetDuplicates: {
+        parameters: {
+            query: {
+                libraryId: number;
+                kind: string;
+                extra?: number;
+                hash?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateGroup"][];
+                };
+            };
+        };
+    };
+    CleanDuplicate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Cleanup"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileOperationAccepted"];
+                };
             };
         };
     };

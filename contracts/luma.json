@@ -2677,6 +2677,196 @@
         }
       }
     },
+    "/api/storage": {
+      "get": {
+        "tags": [
+          "StorageEndpoints"
+        ],
+        "operationId": "GetStorage",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "files",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "bytes",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoragePage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/scan": {
+      "post": {
+        "tags": [
+          "Duplicates"
+        ],
+        "operationId": "ScanDuplicates",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanBatch"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/duplicates": {
+      "get": {
+        "tags": [
+          "Duplicates"
+        ],
+        "operationId": "GetDuplicates",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "extra",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "hash",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DuplicateGroup"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/cleanup": {
+      "post": {
+        "tags": [
+          "Duplicates"
+        ],
+        "operationId": "CleanDuplicate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Cleanup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileOperationAccepted"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/panels/recently-added": {
       "get": {
         "tags": [
@@ -4196,6 +4386,36 @@
           }
         }
       },
+      "Cleanup": {
+        "required": [
+          "libraryId",
+          "removeId",
+          "keepId",
+          "hash",
+          "permanent"
+        ],
+        "type": "object",
+        "properties": {
+          "libraryId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "removeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "keepId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "permanent": {
+            "type": "boolean"
+          }
+        }
+      },
       "CollectionTagPage": {
         "required": [
           "items",
@@ -4504,6 +4724,65 @@
         "properties": {
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "DuplicateCopy": {
+        "required": [
+          "id",
+          "folderId",
+          "relativePath",
+          "sizeBytes",
+          "sourceRevision"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "folderId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "relativePath": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sourceRevision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DuplicateGroup": {
+        "required": [
+          "hash",
+          "extraBytes",
+          "count",
+          "copies"
+        ],
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string"
+          },
+          "extraBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateCopy"
+            }
           }
         }
       },
@@ -5797,6 +6076,32 @@
           }
         }
       },
+      "ScanBatch": {
+        "required": [
+          "next",
+          "checked",
+          "skipped",
+          "more"
+        ],
+        "type": "object",
+        "properties": {
+          "next": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "checked": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        }
+      },
       "ScanFailure": {
         "required": [
           "id",
@@ -6010,6 +6315,56 @@
           }
         }
       },
+      "StorageEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "folderId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "StoragePage": {
+        "required": [
+          "total",
+          "scanned",
+          "items",
+          "more"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "scanned": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageEntry"
+            }
+          },
+          "more": {
+            "type": "boolean"
+          }
+        }
+      },
       "TagGroupPage": {
         "required": [
           "items",
@@ -6191,6 +6546,12 @@
   "tags": [
     {
       "name": "Luma.Server"
+    },
+    {
+      "name": "StorageEndpoints"
+    },
+    {
+      "name": "Duplicates"
     }
   ]
 }

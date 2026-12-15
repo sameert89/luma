@@ -29,4 +29,27 @@ public sealed class StorageTests
         Assert.Equal(6, (await Page("all", false)).Total);
         Assert.Empty((await Page("video", true)).Items);
     }
+
+    [Fact]
+    public async Task Hashes_are_reused_but_a_changed_copy_cannot_be_cleaned()
+    {
+        await using var f = await PipelineFixture.CreateAsync();
+        var original = Path.Combine(f.Root.Path, "original.jpg");
+        var copy = Path.Combine(f.Root.Path, "copy.jpg");
+        await File.WriteAllTextAsync(original, "first");
+        File.Copy(original, copy);
+        await File.WriteAllTextAsync(Path.Combine(f.Root.Path, "different.jpg"), "other");
+        await File.WriteAllTextAsync(Path.Combine(f.Root.Path, "unique.jpg"), "unique");
+        await f.ScanAsync();
+        Assert.Equal(3, (await Duplicates.ScanAsync(f.Database, f.Options, 1, 0, default)).Checked);
+        Assert.Equal(0, (await Duplicates.ScanAsync(f.Database, f.Options, 1, 0, default)).Checked);
+        var group = Assert.Single(await Duplicates.GroupsAsync(f.Database, 1, "all", null, null, default));
+        Assert.Equal(5, group.ExtraBytes);
+        Assert.Equal(2, group.Copies.Length);
+        Assert.True(await Duplicates.EqualAsync(original, copy, default));
+        await File.WriteAllTextAsync(copy, "other");
+        Assert.False(await Duplicates.EqualAsync(original, copy, default));
+        await f.ScanAsync(force: true);
+        Assert.Empty(await Duplicates.GroupsAsync(f.Database, 1, "all", null, null, default));
+    }
 }

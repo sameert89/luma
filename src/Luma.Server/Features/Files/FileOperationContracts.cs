@@ -10,6 +10,8 @@ public sealed class FileOperation
     public long LibraryId { get; set; }
     public string Kind { get; set; } = "";
     public string Source { get; set; } = "";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? RetainPath { get; set; }
     public string? Destination { get; set; }
     public string? RecycleId { get; set; }
     public string? ReplacementId { get; set; }

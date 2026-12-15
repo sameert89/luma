@@ -20,7 +20,7 @@ public sealed class FileOperations(Database database, IndexingOptions options, F
         return root;
     }
 
-    public async Task<FileOperationAccepted> QueueAsync(FileOperationRequest request, CancellationToken ct, long? mediaId = null, long? folderId = null)
+    public async Task<FileOperationAccepted> QueueAsync(FileOperationRequest request, CancellationToken ct, long? mediaId = null, long? folderId = null, string? retainPath = null)
     {
         var root = WritableRoot(request.LibraryId);
         if (request.Kind is not ("mkdir" or "copy" or "move" or "recycle" or "delete" or "restore" or "purge")) throw ApiRequestException.Invalid();
@@ -35,6 +35,7 @@ public sealed class FileOperations(Database database, IndexingOptions options, F
             LibraryId = root.Id,
             Kind = request.Kind,
             Source = source,
+            RetainPath = retainPath,
             Destination = destination,
             RecycleId = request.RecycleId,
             CreatedAt = DateTimeOffset.UtcNow.ToString("O")
@@ -91,6 +92,7 @@ public sealed class FileOperations(Database database, IndexingOptions options, F
                 throw new ApiRequestException(409, "directory_exists", "The destination folder already exists.");
             EnsureDestination(root, source);
         }
+        if (retainPath != null && (operation.IsDirectory || root.Key(retainPath) == root.Key(source))) throw ApiRequestException.Invalid();
         var active = (await db.QueryAsync<FileOperation>(new CommandDefinition($"SELECT * FROM FileOperations WHERE LibraryId=@Id AND State IN ({ActiveStates}) LIMIT 501", root, tx, cancellationToken: ct))).ToArray();
         if (active.Length >= 500) throw new ApiRequestException(409, "queue_full", "Wait for queued file operations to finish before adding more.");
         static bool Overlaps(string a, string b) => a == b || a.StartsWith(b + '/', StringComparison.Ordinal) || b.StartsWith(a + '/', StringComparison.Ordinal);
@@ -120,8 +122,8 @@ public sealed class FileOperations(Database database, IndexingOptions options, F
                 throw new ApiRequestException(409, "indexed_destination_exists", "The destination has retained library metadata. Choose a different name.");
         }
         await db.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO FileOperations(Id,LibraryId,Kind,Source,Destination,RecycleId,ReplacementId,IsDirectory,SourceSize,SourceModifiedTicks,CreatedAt)
-            VALUES(@Id,@LibraryId,@Kind,@Source,@Destination,@RecycleId,@ReplacementId,@IsDirectory,@SourceSize,@SourceModifiedTicks,@CreatedAt);
+            INSERT INTO FileOperations(Id,LibraryId,Kind,Source,RetainPath,Destination,RecycleId,ReplacementId,IsDirectory,SourceSize,SourceModifiedTicks,CreatedAt)
+            VALUES(@Id,@LibraryId,@Kind,@Source,@RetainPath,@Destination,@RecycleId,@ReplacementId,@IsDirectory,@SourceSize,@SourceModifiedTicks,@CreatedAt);
             """, operation, tx, cancellationToken: ct));
         if (operation.Kind is "copy" or "move" or "recycle" or "delete")
         {

@@ -199,6 +199,12 @@ public sealed class FileOperationWorker(FileOperations operations, Database data
                     else if (row.Kind == "mkdir") Directory.CreateDirectory(staging);
                     else
                     {
+                        if (row.RetainPath is { } keep)
+                        {
+                            var retained = MutationPaths.Resolve(root, keep);
+                            if (!await Storage.Duplicates.EqualAsync(source, retained, ct))
+                                throw new ApiRequestException(409, "source_changed", "The selected files no longer match.");
+                        }
                         Verify(source, row);
                         if (row.IsDirectory) Directory.Move(source, staging);
                         else File.Move(source, staging, overwrite: false);

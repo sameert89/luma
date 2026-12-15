@@ -17,6 +17,9 @@ public static class StorageEndpoints
     public static void MapStorage(this IEndpointRouteBuilder api)
     {
         api.MapGet("/api/storage", GetAsync).WithName("GetStorage");
+        api.MapPost("/api/storage/scan", Duplicates.ScanAsync).AddEndpointFilter<SameOriginFilter>().WithName("ScanDuplicates");
+        api.MapGet("/api/storage/duplicates", Duplicates.GroupsAsync).WithName("GetDuplicates");
+        api.MapPost("/api/storage/cleanup", Duplicates.QueueAsync).AddEndpointFilter<MutationAccessFilter>().WithName("CleanDuplicate");
     }
 
     internal static async Task<StoragePage> GetAsync(Database database, IndexingOptions options, long libraryId,
