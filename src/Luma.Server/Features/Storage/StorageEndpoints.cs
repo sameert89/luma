@@ -9,7 +9,7 @@ namespace Luma.Server.Features.Storage;
 
 public sealed record StorageEntry(long Id, long FolderId, string Name, string Kind, long Bytes)
 {
-    public StorageEntry() : this(0, 0, "", "", 0) { }
+    private StorageEntry() : this(0, 0, "", "", 0) { }
 }
 public sealed record StoragePage(long Total, bool Scanned, StorageEntry[] Items, bool More);
 public static class StorageEndpoints

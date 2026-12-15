@@ -6316,6 +6316,13 @@
         }
       },
       "StorageEntry": {
+        "required": [
+          "id",
+          "folderId",
+          "name",
+          "kind",
+          "bytes"
+        ],
         "type": "object",
         "properties": {
           "id": {

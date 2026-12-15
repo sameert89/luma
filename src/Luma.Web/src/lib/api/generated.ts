@@ -1996,13 +1996,13 @@ export interface components {
         };
         StorageEntry: {
             /** Format: int64 */
-            id?: number;
+            id: number;
             /** Format: int64 */
-            folderId?: number;
-            name?: string;
-            kind?: string;
+            folderId: number;
+            name: string;
+            kind: string;
             /** Format: int64 */
-            bytes?: number;
+            bytes: number;
         };
         StoragePage: {
             /** Format: int64 */

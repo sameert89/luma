@@ -15,6 +15,7 @@ import { SettingsSection } from '../components/ui/SettingsSection'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Bookmark,
+  ChartPie,
   Check,
   ChevronRight,
   CircleHelp,
@@ -68,14 +69,15 @@ import {
 } from '../features/browse/api'
 import packageJson from '../../package.json'
 
+const Storage = lazy(() => import('../features/storage/Storage'))
 const Panels = lazy(() => import('../features/panels/Panels').then(module => ({ default: module.Panels })))
 const Reels = lazy(() => import('../features/browse/Reels').then(module => ({ default: module.Reels })))
 
-type Section = 'library' | 'reels' | 'search' | 'collections' | 'settings' | 'help' | 'panels'
-const sections: Section[] = ['library', 'reels', 'search', 'collections', 'settings', 'help', 'panels']
+type Section = 'library' | 'reels' | 'search' | 'collections' | 'storage' | 'settings' | 'help' | 'panels'
+const sections: Section[] = ['library', 'reels', 'search', 'storage', 'collections', 'settings', 'help', 'panels']
 // Help is opened from another destination and returns to it; `from` keeps that across a refresh.
 type HelpOrigin = Exclude<Section, 'help'>
-const helpOrigins: HelpOrigin[] = ['library', 'reels', 'search', 'collections', 'settings']
+const helpOrigins: HelpOrigin[] = ['library', 'reels', 'search', 'storage', 'collections', 'settings']
 type HistorySnapshot = {
   filters?: Filters
   section?: Section
@@ -140,13 +142,15 @@ function readSection(): Section {
           ? 'settings'
           : route === '/help'
             ? 'help'
-            : route === '/gallery/collections'
-              ? 'collections'
-              : route === '/gallery/search'
-                ? 'search'
-                : params.get('q')
+            : route === '/gallery/storage'
+              ? 'storage'
+              : route === '/gallery/collections'
+                ? 'collections'
+                : route === '/gallery/search'
                   ? 'search'
-                  : 'library'
+                  : params.get('q')
+                    ? 'search'
+                    : 'library'
   return sections.find(section => section === view) ?? direct
 }
 
@@ -206,7 +210,7 @@ export function App() {
   useEffect(() => {
     if (section === 'reels') setExperience('flick')
     else if (section === 'panels') setExperience('panels')
-    else if (['library', 'search', 'collections'].includes(section)) setExperience('gallery')
+    else if (['library', 'search', 'storage', 'collections'].includes(section)) setExperience('gallery')
   }, [section])
   const gallerySnapshot = useRef(
     readExperience('gallery', {
@@ -219,7 +223,7 @@ export function App() {
     if (section === 'reels') {
       flickSnapshot.current = { filters, section }
       saveExperience('flick', flickSnapshot.current)
-    } else if (['library', 'search', 'collections'].includes(section)) {
+    } else if (['library', 'search', 'storage', 'collections'].includes(section)) {
       gallerySnapshot.current = { filters, section }
       saveExperience('gallery', gallerySnapshot.current)
     }
@@ -377,6 +381,7 @@ export function App() {
     if (mediaId) params.set('media', String(mediaId))
     if (section === 'reels') params.set('view', 'reels')
     if (section === 'search') params.set('view', 'search')
+    if (section === 'storage') params.set('view', 'storage')
     if (section === 'collections') params.set('view', 'collections')
     if (section === 'settings') {
       params.set('view', 'settings')
@@ -488,7 +493,7 @@ export function App() {
     setSection(target)
     if (target === 'reels') setExperience('flick')
     else if (target === 'panels') setExperience('panels')
-    else if (['library', 'search', 'collections'].includes(target)) setExperience('gallery')
+    else if (['library', 'search', 'storage', 'collections'].includes(target)) setExperience('gallery')
   }
   function visitLibrary(item: Library) {
     if (!item.rootFolderId) {
@@ -523,7 +528,8 @@ export function App() {
     }
     setSearchFocusRequested(target === 'search')
     if (target === 'search' && section !== 'search') searchOrigin.current = 'search'
-    if (target === 'collections') apply({}, target)
+    if (target === 'storage') apply({ libraryId: filters.libraryId ?? libraryMemory.current.libraryId }, target)
+    else if (target === 'collections') apply({}, target)
     else if (target === 'reels') {
       const saved = flickSnapshot.current.filters
       apply(
@@ -815,6 +821,7 @@ export function App() {
   const navItems: NavigationItem[] = [
     { id: 'library', label: t('app:app.library'), icon: Images },
     { id: 'collections', label: t('app:app.collections'), icon: Bookmark },
+    { id: 'storage', label: t('app:storage.title'), icon: ChartPie },
   ]
   const galleryFilters: Filters = filters
   const showAllMedia = section === 'search' || (!home && !filters.libraryId)
@@ -966,7 +973,7 @@ export function App() {
           searchRequested={searchFocusRequested}
           scope={`${section}:${queryString(filters)}`}
           suggestionsUrl={section === 'reels' ? '/api/search/suggestions?mediaType=video' : undefined}
-          hideSearch={section === 'settings' || section === 'help'}
+          hideSearch={section === 'storage' || section === 'settings' || section === 'help'}
           onSettings={section !== 'settings' && section !== 'help' ? () => navigateSection('settings') : undefined}
           actions={
             section === 'settings' ? (
@@ -1139,6 +1146,20 @@ export function App() {
                 </div>
               </SettingsSection>
             </div>
+          ) : section === 'storage' ? (
+            <Suspense fallback={<LoaderCircle className="m-auto animate-spin" />}>
+              <Storage
+                libraries={libraries.data ?? []}
+                initialLibrary={filters.libraryId}
+                restoreTop={restoreScrollTop}
+                open={openViewer}
+                locate={(libraryId, folderId, id) => {
+                  apply({ libraryId, folderId })
+                  setRevealMediaId(id ?? null)
+                  window.history.replaceState({ ...window.history.state, fromStorage: true }, '', window.location.href)
+                }}
+              />
+            </Suspense>
           ) : section === 'help' ? (
             <Help onBack={closeHelp} />
           ) : (
@@ -1147,6 +1168,11 @@ export function App() {
                 <div className="shrink-0 space-y-2 px-4 pb-2 pt-3 sm:px-6 sm:pb-3 sm:pt-4">
                   <div className="flex min-w-0 items-center gap-2">
                     <div className="flex min-w-0 flex-1 items-center gap-2">
+                      {section === 'library' && window.history.state?.fromStorage && (
+                        <QuietButton compact onClick={() => window.history.back()}>
+                          {t('app:storage.back')}
+                        </QuietButton>
+                      )}
                       {section === 'library' && filters.folderId && (
                         <FolderOpen className="size-5 shrink-0 text-accent" />
                       )}
@@ -1499,6 +1525,7 @@ export function App() {
             }
             if (
               section !== 'reels' &&
+              section !== 'storage' &&
               !slideshowFilters &&
               triggerId.current &&
               triggerId.current !== viewerStartId.current

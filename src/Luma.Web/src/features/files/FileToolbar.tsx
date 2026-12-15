@@ -23,7 +23,7 @@ import {
 
 type Location = components['schemas']['FileLocation']
 type Capabilities = components['schemas']['FileCapabilities']
-function useCapabilities() {
+export function useCapabilities() {
   return useQuery({
     queryKey: ['file-capabilities'],
     queryFn: ({ signal }) => request<Capabilities>('/api/files/capabilities', signal),
