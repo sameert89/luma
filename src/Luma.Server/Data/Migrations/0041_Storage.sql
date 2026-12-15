@@ -4,7 +4,7 @@ CREATE TABLE StorageOthers (
     FileName TEXT NOT NULL, NameKey TEXT NOT NULL, SizeBytes INTEGER NOT NULL,
     LastSeenScanId INTEGER NOT NULL, UNIQUE(FolderId,NameKey)
 );
-CREATE INDEX IX_Others_Size ON StorageOthers(LibraryId,SizeBytes DESC,Id DESC);
+CREATE INDEX IX_Others_Size ON StorageOthers(LibraryId,SizeBytes DESC,Id ASC);
 CREATE INDEX IX_Storage_Size ON Media(LibraryId,SizeBytes DESC,Id DESC) WHERE Availability='present';
 CREATE INDEX IX_Storage_Kind ON Media(LibraryId,MediaType,SizeBytes DESC,Id DESC) WHERE Availability='present';
 -- Store direct totals so moving or hiding a subtree never requires rewriting ancestor counters.

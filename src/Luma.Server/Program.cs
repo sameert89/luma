@@ -1,3 +1,4 @@
+using Luma.Server.Features.Storage;
 using Luma.Server.Features.Settings;
 using Luma.Server.Data;
 using Luma.Server.Features.Panels;
@@ -104,6 +105,7 @@ api.MapMedia();
 api.MapPlayback();
 api.MapTasks();
 api.MapFileOperations();
+api.MapStorage();
 api.MapPanels();
 Luma.Server.Features.Uploads.UploadEndpoints.MapUploads(app);
 Luma.Server.Features.Captions.CaptionEndpoints.MapCaptions(app);
