@@ -9,7 +9,10 @@
         "Scan your library for duplicate photos and videos. Choose which copy to keep and review the rest before moving them to the recycle bin.",
         "Show in folder keeps the file name and size above the grid. The highlight stays with the thumbnail when you scroll away and back.",
         "Sorting folders by size now counts the files in their subfolders.",
-        "Flick shows the current folder, date or media type as you swipe through groups. Search also respects your choice of photos, videos or GIFs."
+        "Flick shows the current folder, date or media type as you swipe through groups. Search also respects your choice of photos, videos or GIFs.",
+        "Press Enter to see all matches for part of a name. Choose a file from the suggestions to open it and keep just that file in your results.",
+        "In Filters, pick several folders to browse together. Choose AND to require every selected tag or OR to match any of them.",
+        "Filter sections start closed. Open a heading to make changes, or check the search text and selected folders beside Search and folders."
       ]
     },
     {
