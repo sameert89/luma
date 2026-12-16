@@ -1,3 +1,6 @@
+import { ChevronRight } from 'lucide-react'
+import { removeFolder, useSelection } from './searchScope'
+import type { SearchSuggestion } from '../../components/ui/SearchHeader'
 import { t } from '../../lib/i18n'
 import { useId, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -14,12 +17,16 @@ const fingerprint = (value: Filters) =>
     .sort()
     .join('&')
 
-function FilterSection({ title, children }: { title: string; children: ReactNode }) {
+function FilterSection({ title, summary, children }: { title: string; summary?: string; children: ReactNode }) {
   return (
-    <fieldset className="space-y-3">
-      <legend className="pb-2 text-sm font-semibold text-ink">{title}</legend>
-      {children}
-    </fieldset>
+    <details className="group border-b border-line">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 py-2 text-sm font-semibold text-ink">
+        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted group-open:rotate-90" />
+        <span className="shrink-0">{title}</span>
+        {summary && <span className="truncate text-xs font-normal text-muted group-open:hidden">{summary}</span>}
+      </summary>
+      <div className="space-y-3 pb-4">{children}</div>
+    </details>
   )
 }
 
@@ -34,16 +41,32 @@ export function FilterForm({
 }) {
   const [draft, setDraft] = useState<Filters>(value)
   const [tag, setTag] = useState('')
+  const [folderText, setFolderText] = useState('')
+  const [findingFolders, setFindingFolders] = useState(false)
+  const [findingTags, setFindingTags] = useState(false)
+  const selection = useSelection(draft)
+  const folderChoices = useQuery({
+    queryKey: ['search-suggestions', 'folders', draft.libraryId, selection.folders, folderText],
+    queryFn: ({ signal }) =>
+      request<SearchSuggestion[]>(
+        '/api/search/suggestions?foldersOnly=true&' +
+          queryString({ libraryId: draft.libraryId, folders: selection.folders, q: folderText, limit: 20 }),
+        signal,
+      ),
+    enabled: findingFolders,
+  })
+  const choices = folderChoices.data?.filter(item => !selection.folders.includes(item.id)) ?? []
   const singleType = flick && !!draft.mediaType && draft.mediaType !== 'motion'
   const recursiveId = useId()
   const libraries = useQuery({
     queryKey: ['libraries'],
     queryFn: ({ signal }) => request<Library[]>('/api/libraries', signal),
   })
+  const atRoot = draft.folderId && libraries.data?.some(item => item.rootFolderId === draft.folderId)
   const suggestions = useQuery({
     queryKey: ['tags', 'filter', tag],
     queryFn: ({ signal }) => request<Tag[]>(`/api/tags?prefix=${encodeURIComponent(tag)}`, signal),
-    enabled: !!tag.trim(),
+    enabled: findingTags,
     gcTime: 0,
   })
   function set(key: keyof Filters, val: string | number | boolean | undefined) {
@@ -79,10 +102,10 @@ export function FilterForm({
       className="flex min-h-0 min-w-0 flex-col"
       onSubmit={event => {
         event.preventDefault()
-        onApply(draft)
+        onApply({ ...draft, tagMode: draft.tag?.length ? draft.tagMode : undefined })
       }}
     >
-      <div className="min-w-0 space-y-6 p-5">
+      <div className="min-w-0 p-5">
         <FilterSection title={t('browse:filterForm.orderAndGrouping')}>
           <div className={twoColumns}>
             <Field label={t('browse:filterForm.sortBy')}>
@@ -108,6 +131,7 @@ export function FilterForm({
               <Select
                 value={draft.order ?? 'desc'}
                 onChange={event => set('order', event.target.value)}
+                className="disabled:cursor-not-allowed disabled:bg-surface disabled:opacity-40"
                 disabled={draft.sort === 'shuffle'}
               >
                 <option value="desc">{t('browse:filterForm.descending')}</option>
@@ -130,6 +154,7 @@ export function FilterForm({
               <QuietButton onClick={() => set('seed', shuffleSeed())}>{t('browse:filterForm.reshuffle')}</QuietButton>
             )}
           </div>
+          {draft.sort === 'shuffle' && <p className="text-sm text-muted">{t('browse:filterForm.shuffleDirection')}</p>}
           <p className="mt-2 text-sm text-muted">
             {t(
               flick ? 'browse:filterForm.flickGroups' : 'browse:filterForm.foldersAreSortedByNameAndFollowTheSelected',
@@ -187,7 +212,15 @@ export function FilterForm({
             <Field label={t('browse:filterForm.tagState')}>
               <Select
                 value={draft.tagged === undefined ? '' : String(draft.tagged)}
-                onChange={event => set('tagged', event.target.value === '' ? undefined : event.target.value === 'true')}
+                onChange={event =>
+                  setDraft(old => ({
+                    ...old,
+                    tagged: event.target.value === '' ? undefined : event.target.value === 'true',
+                    ...(event.target.value === 'false'
+                      ? { tag: undefined, tagMode: undefined, collectionTag: undefined }
+                      : {}),
+                  }))
+                }
               >
                 <option value="">{t('browse:filterForm.anyItem')}</option>
                 <option value="true">{t('browse:filterForm.tagged')}</option>
@@ -196,36 +229,119 @@ export function FilterForm({
             </Field>
           </div>
         </FilterSection>
-        <FilterSection title={t('browse:filterForm.locationAndName')}>
-          {draft.folderId && (
-            <p className="text-sm text-muted">
-              {t('browse:filterForm.folderScope')}
-              {draft.folderId}{' '}
-              <QuietButton onClick={() => set('folderId', undefined)}>
+        <FilterSection
+          title={t('browse:filterForm.locationAndName')}
+          summary={[draft.q, draft.fileId && selection.fileLabel, ...selection.folders.map(selection.folderLabel)]
+            .filter(Boolean)
+            .join(' · ')}
+        >
+          {draft.fileId && (
+            <QuietButton
+              className="max-w-full"
+              onClick={() => set('fileId', undefined)}
+              aria-label={t('browse:filterForm.clearFile')}
+            >
+              <span className="whitespace-normal break-all">
+                {t('ui:searchHeader.file')}: {selection.filePath}
+              </span>{' '}
+              ×
+            </QuietButton>
+          )}
+          <Field label={t('browse:filterForm.keyword')}>
+            <Input
+              maxLength={200}
+              value={draft.q ?? ''}
+              onChange={event => setDraft(old => ({ ...old, q: event.target.value || undefined, fileId: undefined }))}
+            />
+          </Field>
+          <Field label={t('browse:filterForm.library')}>
+            <Select
+              value={draft.libraryId ?? ''}
+              onChange={event =>
+                setDraft(old => ({
+                  ...old,
+                  libraryId: event.target.value ? Number(event.target.value) : undefined,
+                  folderId: undefined,
+                  folders: !event.target.value && !atRoot && selection.folders.length ? selection.folders : undefined,
+                  recursive: event.target.value || atRoot ? undefined : old.recursive,
+                }))
+              }
+            >
+              <option value="">{t('browse:filterForm.allLibraries')}</option>
+              {libraries.data?.map(item => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            {selection.folders.map(id => (
+              <QuietButton
+                key={id}
+                className="max-w-full"
+                aria-label={t('browse:filterForm.removeFolder', { name: selection.folderLabel(id) })}
+                onClick={() => setDraft(removeFolder(draft, id))}
+              >
+                <span className="whitespace-normal break-all">{selection.folderLabel(id)}</span> ×
+              </QuietButton>
+            ))}
+            {!!selection.folders.length && (
+              <QuietButton
+                variant="plain"
+                onClick={() => setDraft({ ...draft, folderId: undefined, folders: undefined, recursive: undefined })}
+              >
                 {t('browse:filterForm.clearFolderScope')}
               </QuietButton>
-            </p>
+            )}
+          </div>
+          <Field label={t('browse:filterForm.addFolder')}>
+            <Input
+              value={folderText}
+              maxLength={200}
+              autoComplete="off"
+              placeholder={t('browse:filterForm.findFolder')}
+              onFocus={() => setFindingFolders(true)}
+              onChange={event => {
+                setFolderText(event.target.value)
+                setFindingFolders(true)
+              }}
+              onKeyDown={event => {
+                if (event.key === 'Enter') event.preventDefault()
+              }}
+            />
+          </Field>
+          {findingFolders && (
+            <div className="max-h-48 overflow-y-auto overscroll-contain rounded-xl bg-surface">
+              {selection.folders.length >= 50 ? (
+                <p className="p-3 text-sm">{t('browse:filterForm.folderLimit')}</p>
+              ) : (
+                choices.map(item => (
+                  <button
+                    key={item.id}
+                    className="block min-h-11 w-full px-3 py-2 text-left text-sm hover:bg-canvas"
+                    type="button"
+                    onClick={() => {
+                      setDraft({
+                        ...draft,
+                        folderId: undefined,
+                        folders: atRoot ? [item.id] : [...selection.folders, item.id],
+                        recursive: draft.recursive ?? true,
+                      })
+                      setFolderText('')
+                    }}
+                  >
+                    <span className="block break-all">{item.label}</span>
+                    <span className="block break-all text-xs text-muted">{item.detail}</span>
+                  </button>
+                ))
+              )}
+              {!choices.length && !folderChoices.isFetching && (
+                <p className="p-3 text-sm text-muted">{t('browse:filterForm.noFolders')}</p>
+              )}
+            </div>
           )}
           <div className={twoColumns}>
-            <Field label={t('browse:filterForm.library')}>
-              <Select
-                value={draft.libraryId ?? ''}
-                onChange={event =>
-                  setDraft(old => ({
-                    ...old,
-                    libraryId: event.target.value ? Number(event.target.value) : undefined,
-                    folderId: undefined,
-                  }))
-                }
-              >
-                <option value="">{t('browse:filterForm.allLibraries')}</option>
-                {libraries.data?.map(item => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
             {text('path', t('browse:filterForm.pathContains'))}
             {text('startsWith', t('browse:filterForm.nameStartsWith'))}
             {text('endsWith', t('browse:filterForm.nameEndsWith'))}
@@ -245,7 +361,7 @@ export function FilterForm({
               />
             </Field>
           </div>
-          {(!flick || draft.folderId) && (
+          {!!selection.folders.length && (
             <label htmlFor={recursiveId} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-muted">
               <Checkbox
                 id={recursiveId}
@@ -274,8 +390,7 @@ export function FilterForm({
             </Field>
           </div>
         </FilterSection>
-        <details className="rounded-2xl bg-surface p-4">
-          <summary className="cursor-pointer text-sm font-semibold">{t('browse:filterForm.sizeAndDimensions')}</summary>
+        <FilterSection title={t('browse:filterForm.sizeAndDimensions')}>
           <div className={`mt-4 ${twoColumns}`}>
             {number('minSizeBytes', t('browse:filterForm.minimumSizeBytes'))}
             {number('maxSizeBytes', t('browse:filterForm.maximumSizeBytes'))}
@@ -286,41 +401,60 @@ export function FilterForm({
             {number('minAspectRatio', t('browse:filterForm.minimumAspectRatio'), 0.01, 'any')}
             {number('maxAspectRatio', t('browse:filterForm.maximumAspectRatio'), 0.01, 'any')}
           </div>
-        </details>
-        <FilterSection title={t('browse:filterForm.tags')}>
-          <Field label={t('browse:filterForm.matchTags')}>
-            <Select value={draft.tagMode ?? 'all'} onChange={event => set('tagMode', event.target.value)}>
-              <option value="all">{t('browse:filterForm.allSelectedTags')}</option>
-              <option value="any">{t('browse:filterForm.anySelectedTag')}</option>
-            </Select>
-          </Field>
+        </FilterSection>
+        <FilterSection
+          title={t('browse:filterForm.tags')}
+          summary={draft.tag?.join(draft.tagMode === 'any' ? t('browse:filterForm.or') : t('browse:filterForm.and'))}
+        >
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t('browse:filterForm.matchTags')}>
+            {(['all', 'any'] as const).map(mode => {
+              const selected = (draft.tagMode ?? 'all') === mode
+              return (
+                <QuietButton
+                  key={mode}
+                  aria-pressed={selected}
+                  variant={selected ? 'accent' : 'outline'}
+                  onClick={() => set('tagMode', mode)}
+                >
+                  {mode === 'all' ? t('browse:filterForm.allSelectedTags') : t('browse:filterForm.anySelectedTag')}
+                </QuietButton>
+              )
+            })}
+          </div>
           <Field label={t('browse:filterForm.findATag')}>
             <Input
               value={tag}
+              maxLength={400}
+              onFocus={() => setFindingTags(true)}
+              onKeyDown={event => {
+                if (event.key === 'Enter') event.preventDefault()
+              }}
               onChange={event => setTag(event.target.value)}
               placeholder={t('browse:filterForm.searchExistingTags')}
             />
           </Field>
-          {tag && (
+          {findingTags && (
             <ul className="mt-3 flex flex-wrap gap-2" aria-label={t('browse:filterForm.matchingTags')}>
-              {suggestions.data?.map(item => (
-                <li key={item.id}>
-                  <QuietButton
-                    className="tag-tone min-h-9"
-                    style={tagTone(item.name)}
-                    onClick={() => {
-                      setDraft(old => ({
-                        ...old,
-                        tagged: undefined,
-                        tag: [...new Set([...(old.tag ?? []), item.name])],
-                      }))
-                      setTag('')
-                    }}
-                  >
-                    {item.name}
-                  </QuietButton>
-                </li>
-              ))}
+              {suggestions.data
+                ?.filter(item => !draft.tag?.includes(item.name))
+                .map(item => (
+                  <li key={item.id}>
+                    <QuietButton
+                      className="tag-tone min-h-9"
+                      style={tagTone(item.name)}
+                      onClick={() => {
+                        setDraft(old => ({
+                          ...old,
+                          tagged: undefined,
+                          tag: [...new Set([...(old.tag ?? []), item.name])],
+                        }))
+                        setTag('')
+                      }}
+                    >
+                      {item.name}
+                    </QuietButton>
+                  </li>
+                ))}
             </ul>
           )}
           <div className="flex flex-wrap gap-2">
@@ -330,7 +464,13 @@ export function FilterForm({
                 className="tag-tone min-h-9"
                 style={tagTone(name)}
                 aria-label={t('browse:filterForm.removeFilterTag', { value1: name })}
-                onClick={() => setDraft(old => ({ ...old, tag: old.tag?.filter(x => x !== name) }))}
+                onClick={() =>
+                  setDraft(old => ({
+                    ...old,
+                    tag: old.tag?.filter(x => x !== name),
+                    tagMode: old.tag?.length === 1 ? undefined : old.tagMode,
+                  }))
+                }
               >
                 {name} ×
               </QuietButton>

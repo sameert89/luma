@@ -1,22 +1,22 @@
 import { t } from '../../lib/i18n'
 import { QuietButton } from '../../components/ui/Controls'
 import { tagTone } from '../../components/ui/TagTone'
+import { removeFolder, useSelection } from './searchScope'
 import { type Filters } from './api'
 
 export function ActiveFilters({
   filters,
   onApply,
   libraryName,
-  folderName,
 }: {
   libraryName?: string
-  folderName?: string
   filters: Filters
   onApply: (value: Filters) => void
 }) {
+  const selection = useSelection(filters)
   const labels: Record<string, string> = {
     libraryId: t('browse:activeFilters.library'),
-    folderId: t('browse:activeFilters.folder'),
+    fileId: t('ui:searchHeader.file'),
     q: t('browse:activeFilters.search'),
     tag: t('browse:activeFilters.tags'),
     collectionTag: t('browse:activeFilters.tagCollection'),
@@ -30,17 +30,17 @@ export function ActiveFilters({
     order: t('browse:activeFilters.direction'),
   }
   function shown(key: string, value: unknown) {
-    return key === 'libraryId'
-      ? (libraryName ?? String(value))
-      : key === 'folderId'
-        ? (folderName ?? String(value))
-        : Array.isArray(value)
-          ? value.join(', ')
-          : String(value)
+    if (key === 'libraryId') return libraryName ?? t('browse:filterForm.loadingSelection')
+    if (key === 'fileId') return selection.fileLabel
+    if (key === 'tagMode')
+      return value === 'any' ? t('browse:filterForm.anySelectedTag') : t('browse:filterForm.allSelectedTags')
+    return Array.isArray(value) ? value.join(', ') : String(value)
   }
   const active = Object.entries(filters).filter(
     ([key, value]) =>
-      !['cursor', 'limit'].includes(key) &&
+      !['cursor', 'limit', 'seed'].includes(key) &&
+      !(key === 'order' && filters.sort === 'shuffle') &&
+      !(key === 'tagMode' && !filters.tag?.length) &&
       value !== undefined &&
       value !== '' &&
       value !== null &&
@@ -55,35 +55,59 @@ export function ActiveFilters({
       className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto bg-surface/50 px-4 py-2"
     >
       {active.flatMap(([key, value]) =>
-        key === 'tag' && Array.isArray(value)
-          ? value.map(name => (
+        key === 'folders' || key === 'folderId'
+          ? selection.folders.map(id => (
               <QuietButton
                 compact
                 variant="plain"
-                key={`${key}:${name}`}
-                className="tag-tone shrink-0"
-                style={tagTone(String(name))}
-                aria-label={t('browse:activeFilters.clearTagFilter', { value1: name })}
-                onClick={() => onApply({ ...filters, tag: value.filter(item => item !== name) })}
+                key={id}
+                className="shrink-0"
+                aria-label={t('browse:filterForm.removeFolder', { name: selection.folderLabel(id) })}
+                onClick={() => onApply(removeFolder(filters, id))}
               >
-                {name} ×
+                {t('browse:activeFilters.folder')}: {selection.folderLabel(id)} ×
               </QuietButton>
             ))
-          : [
-              <QuietButton
-                compact
-                variant="plain"
-                key={key}
-                className={`shrink-0 ${key === 'collectionTag' ? 'tag-tone' : ''}`}
-                style={key === 'collectionTag' ? tagTone(String(value)) : undefined}
-                aria-label={t('browse:activeFilters.clearFilter', { value1: key })}
-                onClick={() =>
-                  onApply({ ...filters, [key]: undefined, ...(key === 'libraryId' ? { folderId: undefined } : {}) })
-                }
-              >
-                {labels[key] ?? key}: {shown(key, value)} ×
-              </QuietButton>,
-            ],
+          : key === 'tag' && Array.isArray(value)
+            ? value.map(name => (
+                <QuietButton
+                  compact
+                  variant="plain"
+                  key={`${key}:${name}`}
+                  className="tag-tone shrink-0"
+                  style={tagTone(String(name))}
+                  aria-label={t('browse:activeFilters.clearTagFilter', { value1: name })}
+                  onClick={() =>
+                    onApply({
+                      ...filters,
+                      tag: filters.tag?.filter(item => item !== name),
+                      tagMode: value.length > 1 ? filters.tagMode : undefined,
+                    })
+                  }
+                >
+                  {name} ×
+                </QuietButton>
+              ))
+            : [
+                <QuietButton
+                  compact
+                  variant="plain"
+                  key={key}
+                  className={`shrink-0 ${key === 'collectionTag' ? 'tag-tone' : ''}`}
+                  style={key === 'collectionTag' ? tagTone(String(value)) : undefined}
+                  aria-label={t('browse:activeFilters.clearFilter', { value1: key })}
+                  onClick={() =>
+                    onApply({
+                      ...filters,
+                      [key]: undefined,
+                      ...(key === 'libraryId' ? { folderId: undefined, folders: undefined, recursive: undefined } : {}),
+                      ...(key === 'sort' ? { seed: undefined } : {}),
+                    })
+                  }
+                >
+                  {labels[key] ?? key}: {shown(key, value)} ×
+                </QuietButton>,
+              ],
       )}
       <QuietButton compact variant="accent" className="ml-1 shrink-0" onClick={() => onApply({})}>
         {t('browse:activeFilters.clearAllFilters')}

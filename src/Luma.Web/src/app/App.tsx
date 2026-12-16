@@ -106,6 +106,7 @@ function readFilters(): Filters {
   const numeric = new Set([
     'libraryId',
     'folderId',
+    'fileId',
     'minSizeBytes',
     'maxSizeBytes',
     'minWidth',
@@ -119,13 +120,15 @@ function readFilters(): Filters {
   for (const [key, value] of params) {
     if (key === 'cursor' || key === 'limit' || key === 'media' || key === 'view' || key === 'from') continue
     result[key] =
-      key === 'tag' || key === 'extension'
-        ? params.getAll(key)
-        : numeric.has(key)
-          ? Number(value)
-          : key === 'recursive' || key === 'tagged'
-            ? value === 'true'
-            : value
+      key === 'folders'
+        ? params.getAll(key).map(Number)
+        : key === 'tag' || key === 'extension'
+          ? params.getAll(key)
+          : numeric.has(key)
+            ? Number(value)
+            : key === 'recursive' || key === 'tagged'
+              ? value === 'true'
+              : value
   }
   if (result.sort === 'shuffle' && !result.seed) result.seed = shuffleSeed()
   return result as Filters
@@ -150,7 +153,7 @@ function readSection(): Section {
                 ? 'collections'
                 : route === '/gallery/search'
                   ? 'search'
-                  : params.get('q')
+                  : params.get('q') || params.has('folders') || params.has('fileId')
                     ? 'search'
                     : 'library'
   return sections.find(section => section === view) ?? direct
@@ -337,7 +340,7 @@ export function App() {
         `/api/folders?${new URLSearchParams({ ...(filters.libraryId ? { libraryId: String(filters.libraryId) } : {}), ...(filters.folderId ? { parentId: String(filters.folderId) } : {}), ...(folderCursor ? { cursor: folderCursor } : {}), limit: '48', sort: folderSort, order: folderOrder })}`,
         signal,
       ),
-    enabled: section !== 'storage' && !!(filters.folderId || library?.rootFolderId),
+    enabled: section !== 'storage' && !filters.folders?.length && !!(filters.folderId || library?.rootFolderId),
     gcTime: 0,
   })
   const [initialLibrary, setInitialLibrary] = useState<Library | null>(null)
@@ -482,6 +485,7 @@ export function App() {
     return () => window.removeEventListener('popstate', back)
   }, [])
   function apply(value: Filters, target: Section = 'library', reelStart: number | null = null) {
+    if (target === 'library' && (value.folders?.length || value.fileId)) target = 'search'
     if (target === 'reels') value = flickFilters(value)
     rememberScroll()
     destinationScroll(target, value)
@@ -590,43 +594,41 @@ export function App() {
     return () => cancelAnimationFrame(frame)
   }, [section, queryString(filters), restoreScrollTop])
 
+  // Typing replaces a previous keyword or exact file. Suggestions and Enter share
+  // the same remaining filters, including the current folder and its descendants.
+  const searchScope: Filters = {
+    ...filters,
+    q: undefined,
+    fileId: undefined,
+    recursive: section === 'library' && filters.folderId ? true : filters.recursive,
+  }
+  const suggestionParams = queryString(searchScope)
   function submitSearch() {
-    if (section === 'reels') {
-      apply({ ...filters, q: search.trim() || undefined }, 'reels')
-      return
-    }
     if (!search.trim()) {
       clearSearch()
       return
     }
     if (section === 'library') searchOrigin.current = 'library'
-    apply({ ...filters, q: search.trim(), recursive: filters.folderId ? true : undefined }, 'search')
+    apply({ ...searchScope, q: search.trim() }, section === 'reels' ? 'reels' : 'search')
   }
-  // Suggestions are library-wide: a tag shows everything with exactly that tag, a folder opens it,
-  // and a file opens that file over results for its name so the viewer can move on to similar names.
   function chooseSuggestion(suggestion: SearchSuggestion) {
-    if (section === 'reels') {
-      const { mediaType, sort, order, seed, groupBy } = filters
-      const feed = { mediaType, sort, order, seed, groupBy }
-      if (suggestion.kind === 'tag') apply({ ...feed, tag: [suggestion.label] }, 'reels')
-      else if (suggestion.kind === 'folder')
-        apply(
-          { ...feed, recursive: true, libraryId: suggestion.libraryId ?? undefined, folderId: suggestion.id },
-          'reels',
-        )
-      else apply({ ...feed, q: suggestion.label }, 'reels', suggestion.id)
-      return
-    }
     if (section === 'library') searchOrigin.current = 'library'
+    const target = section === 'reels' ? 'reels' : 'search'
     if (suggestion.kind === 'tag') {
-      apply({ tag: [suggestion.label] }, 'search')
+      apply(
+        { ...searchScope, tagged: undefined, tag: [...new Set([...(filters.tag ?? []), suggestion.label])] },
+        target,
+      )
       return
     }
     if (suggestion.kind === 'folder') {
-      apply({ libraryId: suggestion.libraryId ?? undefined, folderId: suggestion.id }, 'library')
+      const folder = { libraryId: suggestion.libraryId ?? undefined, folderId: suggestion.id }
+      if (section === 'reels') apply({ ...searchScope, folders: undefined, ...folder, recursive: true }, 'reels')
+      else apply(folder, 'library')
       return
     }
-    apply({ q: suggestion.label }, 'search')
+    apply({ ...searchScope, fileId: suggestion.id }, target, section === 'reels' ? suggestion.id : null)
+    if (section === 'reels') return
     void request<Media>(`/api/media/${suggestion.id}`)
       .then(item => openViewer(item))
       .catch(() => {
@@ -987,11 +989,7 @@ export function App() {
           onSuggestion={chooseSuggestion}
           searchRequested={searchFocusRequested}
           scope={`${section}:${queryString(filters)}`}
-          suggestionsUrl={
-            section === 'reels' && filters.mediaType
-              ? '/api/search/suggestions?mediaType=' + encodeURIComponent(filters.mediaType)
-              : undefined
-          }
+          suggestionsUrl={suggestionParams ? '/api/search/suggestions?' + suggestionParams : undefined}
           hideSearch={section === 'storage' || section === 'settings' || section === 'help'}
           onSettings={section !== 'settings' && section !== 'help' ? () => navigateSection('settings') : undefined}
           actions={
@@ -1026,12 +1024,7 @@ export function App() {
         section !== 'settings' &&
         section !== 'help' &&
         section !== 'panels' && (
-          <ActiveFilters
-            libraryName={library?.name}
-            folderName={folders.data?.current.name}
-            filters={filters}
-            onApply={value => apply(value, section)}
-          />
+          <ActiveFilters libraryName={library?.name} filters={filters} onApply={value => apply(value, section)} />
         )}
       <div className="flex min-h-0 flex-1">
         <aside
@@ -1293,7 +1286,11 @@ export function App() {
                   {showGallery && (fileManaging || clipboard) && (
                     <FileToolbar
                       libraryId={filters.libraryId}
-                      folderId={filters.folderId ?? folders.data?.current.id ?? library?.rootFolderId ?? undefined}
+                      folderId={
+                        filters.folders?.length
+                          ? undefined
+                          : (filters.folderId ?? folders.data?.current.id ?? library?.rootFolderId ?? undefined)
+                      }
                       selected={selected}
                       selectedFolders={selectedFolders}
                       onClipboard={() => {
@@ -1473,7 +1470,9 @@ export function App() {
                       scopePending={
                         section === 'library' &&
                         (libraries.isPending ||
-                          (!!(filters.folderId || library?.rootFolderId) && (folders.isPending || folders.isFetching)))
+                          (!filters.folders?.length &&
+                            !!(filters.folderId || library?.rootFolderId) &&
+                            (folders.isPending || folders.isFetching)))
                       }
                       scopeError={section === 'library' ? folders.error : null}
                       restoreScrollTop={restoreScrollTop}
@@ -1525,7 +1524,7 @@ export function App() {
           flick={section === 'reels'}
           value={filters}
           onApply={value =>
-            apply(value, section === 'library' || section === 'search' || section === 'reels' ? section : 'search')
+            apply(value, section === 'reels' ? 'reels' : section === 'library' && !value.q ? 'library' : 'search')
           }
         />
       </Modal>
