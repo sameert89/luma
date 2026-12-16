@@ -14,6 +14,36 @@ namespace Luma.Server.Tests;
 public sealed class BrowsingTests
 {
     [Fact]
+    public async Task Folder_union_and_exact_file_filters_survive_search_and_label_lookup()
+    {
+        await using var f = await PipelineFixture.CreateAsync();
+        await SeedAsync(f, 4);
+        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing")
+            .UseSetting("Luma:DatabasePath", f.Database.Path).UseSetting("Luma:Indexing:CachePath", f.Options.CachePath));
+        using var client = host.CreateClient();
+        await using var db = await f.Database.OpenAsync(default);
+        await db.ExecuteAsync("UPDATE Libraries SET Enabled=1");
+        var a = await CreateCoverFolderAsync(db, 1, "April", 1);
+        var b = await CreateCoverFolderAsync(db, a, "April/Trip", 1);
+        var c = await CreateCoverFolderAsync(db, 1, "May", 1);
+        await db.ExecuteAsync("UPDATE Media SET FolderId=CASE Id WHEN 1 THEN @a WHEN 2 THEN @b WHEN 3 THEN @c ELSE 1 END", new { a, b, c });
+        var scope = $"folders={a}&folders={c}&q=hot";
+        async Task<long[]> Matches(string query) =>
+            (await client.GetFromJsonAsync<MediaPage>("/api/media?" + query))!.Items.Select(x => x.Id).Order().ToArray();
+        Assert.Equal<long[]>([1L, 3L], await Matches(scope));
+        Assert.Equal<long[]>([1L, 2L, 3L], await Matches(scope + $"&folders={b}&recursive=true"));
+        Assert.Equal<long[]>([3L], await Matches(scope + "&fileId=3"));
+        var suggestions = await client.GetFromJsonAsync<SearchSuggestion[]>("/api/search/suggestions?" + scope);
+        Assert.Equal([1L, 3L], suggestions!.Where(x => x.Kind == "file").Select(x => x.Id));
+        var choices = await client.GetFromJsonAsync<SearchSuggestion[]>("/api/search/suggestions?foldersOnly=true");
+        Assert.Contains(choices!, x => x.Id == b && x.Detail!.EndsWith("April", StringComparison.Ordinal));
+        var selected = await client.GetFromJsonAsync<SearchSuggestion[]>($"/api/search/selection?folders={b}&fileId=3");
+        Assert.Contains(selected!, x => x.Label.EndsWith("April/Trip", StringComparison.Ordinal));
+        Assert.Contains(selected!, x => x.Label == "photo-3.jpg");
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/media?folders=0")).StatusCode);
+    }
+
+    [Fact]
     public async Task Keyword_search_matches_partial_words_across_paths_filenames_and_tags_without_accessing_sources()
     {
         await using var f = await PipelineFixture.CreateAsync();

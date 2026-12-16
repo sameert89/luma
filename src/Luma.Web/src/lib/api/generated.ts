@@ -1024,6 +1024,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/search/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetSearchSelection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files/storage-check": {
         parameters: {
             query?: never;
@@ -1759,6 +1775,9 @@ export interface components {
             libraryId?: number | null;
             /** Format: int64 */
             folderId?: number | null;
+            folders?: number[] | null;
+            /** Format: int64 */
+            fileId?: number | null;
             recursive?: boolean | null;
             q?: string | null;
             path?: string | null;
@@ -2722,6 +2741,8 @@ export interface operations {
                 cursor?: string;
                 libraryId?: number;
                 folderId?: number;
+                folders?: number[];
+                fileId?: number;
                 recursive?: boolean;
                 q?: string;
                 path?: string;
@@ -2776,6 +2797,8 @@ export interface operations {
                 cursor?: string;
                 libraryId?: number;
                 folderId?: number;
+                folders?: number[];
+                fileId?: number;
                 recursive?: boolean;
                 q?: string;
                 path?: string;
@@ -2960,6 +2983,8 @@ export interface operations {
                 cursor?: string;
                 libraryId?: number;
                 folderId?: number;
+                folders?: number[];
+                fileId?: number;
                 recursive?: boolean;
                 q?: string;
                 path?: string;
@@ -3035,6 +3060,8 @@ export interface operations {
                 cursor?: string;
                 libraryId?: number;
                 folderId?: number;
+                folders?: number[];
+                fileId?: number;
                 recursive?: boolean;
                 q?: string;
                 path?: string;
@@ -4059,9 +4086,64 @@ export interface operations {
     GetSearchSuggestions: {
         parameters: {
             query?: {
-                q?: string;
                 limit?: number;
+                cursor?: string;
+                libraryId?: number;
+                folderId?: number;
+                folders?: number[];
+                fileId?: number;
+                recursive?: boolean;
+                q?: string;
+                path?: string;
+                startsWith?: string;
+                endsWith?: string;
+                tag?: string[];
+                collectionTag?: string;
+                tagMode?: string;
+                tagged?: boolean;
                 mediaType?: string;
+                extension?: string[];
+                dateFrom?: string;
+                dateTo?: string;
+                minSizeBytes?: number;
+                maxSizeBytes?: number;
+                orientation?: string;
+                minWidth?: number;
+                width?: number;
+                minHeight?: number;
+                height?: number;
+                minAspectRatio?: number;
+                maxAspectRatio?: number;
+                preference?: string;
+                availability?: string;
+                sort?: string;
+                order?: string;
+                seed?: string;
+                groupBy?: string;
+                foldersOnly?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchSuggestion"][];
+                };
+            };
+        };
+    };
+    GetSearchSelection: {
+        parameters: {
+            query?: {
+                folders?: number[];
+                fileId?: number;
             };
             header?: never;
             path?: never;

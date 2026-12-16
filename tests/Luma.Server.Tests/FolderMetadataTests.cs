@@ -147,13 +147,13 @@ public sealed class FolderMetadataTests
                 UPDATE Folders SET Hidden=1 WHERE Id=23;
                 """);
         }
-        var folders = (await SearchSuggestions.SuggestAsync(f.Database, "beach", 8, default)).Where(x => x.Kind == "folder").ToList();
+        var folders = (await SearchSuggestions.SuggestAsync(f.Database, "beach", 8, default, foldersOnly: true)).Where(x => x.Kind == "folder").ToList();
         // Names starting with the text first, then names containing it; the hidden folder is left out.
         Assert.Equal(["Beach trip", "Sunny beaches"], folders.Select(x => x.Label));
         Assert.Equal(("Photos / 2024", 21L, 1L), (folders[0].Detail, folders[0].Id, folders[0].LibraryId));
         Assert.Equal("Photos", folders[1].Detail);
         // The library root's key is empty and never offered, even for a two-letter prefix.
-        Assert.DoesNotContain(await SearchSuggestions.SuggestAsync(f.Database, "ph", 8, default), x => x.Kind == "folder");
+        Assert.DoesNotContain(await SearchSuggestions.SuggestAsync(f.Database, "ph", 8, default, foldersOnly: true), x => x.Kind == "folder");
     }
 
     [Fact]
