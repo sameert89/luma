@@ -16,7 +16,7 @@ type Props = {
   kind: string
   writable: boolean
   preview: (id: number) => void
-  locate: (library: number, folder: number, id: number) => void
+  locate: (library: number, folder: number, id: number, name: string, size: number) => void
 }
 type Review = { key: string; pages: string[]; selected: number[]; keep: Record<string, number>; expanded: string[] }
 
@@ -218,7 +218,7 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
                         )}
                         <IconButton
                           label={t('app:storage.locate')}
-                          onClick={() => locate(libraryId, copy.folderId, copy.id)}
+                          onClick={() => locate(libraryId, copy.folderId, copy.id, copy.relativePath, copy.sizeBytes)}
                         >
                           <FolderOpen className="size-4" />
                         </IconButton>

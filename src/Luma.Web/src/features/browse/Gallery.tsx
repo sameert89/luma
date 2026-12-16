@@ -36,6 +36,7 @@ export function Gallery({
   scopeError,
   restoreScrollTop = 0,
   onScrollPosition,
+  locatedId,
   revealMediaId,
   onRevealComplete,
   onPullRefresh,
@@ -51,6 +52,7 @@ export function Gallery({
   scopeError?: Error | null
   restoreScrollTop?: number
   onScrollPosition?: (value: number) => void
+  locatedId?: number
   revealMediaId?: number | null
   onRevealComplete?: () => void
   onPullRefresh?: () => Promise<unknown> | void
@@ -385,9 +387,16 @@ export function Gallery({
                     className={`relative min-w-0 overflow-hidden rounded-md border ${selected.has(item.id) ? 'border-accent' : 'border-transparent'}`}
                     data-testid="media-cell"
                   >
+                    {item.id === locatedId && (
+                      <span
+                        aria-hidden="true"
+                        data-testid="located-media"
+                        className="pointer-events-none absolute inset-0 z-20 rounded-md border-4 border-accent ring-2 ring-inset ring-canvas"
+                      />
+                    )}
                     <button
                       data-media-id={item.id}
-                      className="block w-full text-left focus:outline-2 focus:-outline-offset-2 focus:outline-accent"
+                      className="block w-full text-left focus-visible:after:absolute focus-visible:after:inset-0 focus-visible:after:z-10 focus-visible:after:rounded-md focus-visible:after:border-2 focus-visible:after:border-accent focus-visible:after:pointer-events-none"
                       aria-label={t(selecting ? 'browse:gallery.select' : 'browse:gallery.open', {
                         value1: item.fileName,
                       })}

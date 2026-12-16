@@ -17,6 +17,18 @@ test('storage opens a file, reveals its parent and restores the ranking', async 
   await action.click()
   await page.getByRole('button', { name: 'Show in folder', exact: true }).click()
   await expect(page.getByTestId('media-cell').first()).toBeVisible()
+  const marker = page.getByTestId('located-media')
+  await expect(marker).toBeVisible()
+  const grid = page.getByTestId('gallery-scroll')
+  const original = await grid.evaluate(el => el.scrollTop)
+  await grid.evaluate(el => {
+    el.scrollTop = el.scrollTop > el.scrollHeight / 2 ? 0 : el.scrollHeight
+  })
+  await expect(marker).toHaveCount(0)
+  await grid.evaluate((el, offset) => {
+    el.scrollTop = offset
+  }, original)
+  await expect(marker).toBeVisible()
   await page.getByRole('button', { name: 'Back to Storage' }).click()
   await expect(page.getByRole('button', { name: 'Show less' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Duplicates' })).toBeAttached()
@@ -78,4 +90,14 @@ test('Others reports bytes without offering playback, navigation or cleanup', as
   await expect(page.getByText('Notes.txt')).toBeVisible()
   await expect(page.getByRole('button', { name: /Notes.txt/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Scan library' })).toHaveCount(0)
+})
+
+test('folder ranking drills into Storage and limits Files to the selected subtree', async ({ page }) => {
+  await page.goto('/gallery/storage')
+  await page.getByRole('button', { name: 'Trips', exact: true }).click()
+  await expect(page).toHaveURL(/folderId=2/)
+  await page.getByRole('button', { name: 'Files', exact: true }).click()
+  await expect(page.getByRole('button', { name: /^Actions for Trips\// }).first()).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Largest folders' })).toBeVisible()
 })

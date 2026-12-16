@@ -1,3 +1,4 @@
+import { bytes } from '../features/storage/chart'
 import { startUploadRecovery } from '../features/uploads/uploadQueue'
 import { clipboardSnapshot, subscribeClipboard } from '../features/files/clipboard'
 import { t } from '../lib/i18n'
@@ -316,9 +317,16 @@ export function App() {
   })
   const library = libraries.data?.find(item => item.id === filters.libraryId)
   const folderOrder = filters.order ?? 'desc'
-  // Folders carry a name and their directory's modified time: date sorts order them by that time,
-  // every other sort (name, type, size, shuffle) by name. Both follow the selected direction.
-  const folderSort = (filters.sort ?? 'modified') === 'modified' || filters.sort === 'captured' ? 'modified' : 'name'
+  const folderSort =
+    filters.sort === 'size'
+      ? 'size'
+      : (filters.sort ?? 'modified') === 'modified' || filters.sort === 'captured'
+        ? 'modified'
+        : 'name'
+  const located =
+    section === 'library'
+      ? (window.history.state?.storageTarget as { id?: number; name: string; size: number } | undefined)
+      : undefined
   const folders = useQuery({
     queryKey: ['folders', filters.libraryId, filters.folderId, folderCursor, folderSort, folderOrder],
     queryFn: ({ signal }) =>
@@ -1002,14 +1010,18 @@ export function App() {
           }
         />
       )}
-      {filterRowVisible && section !== 'settings' && section !== 'help' && section !== 'panels' && (
-        <ActiveFilters
-          libraryName={library?.name}
-          folderName={folders.data?.current.name}
-          filters={filters}
-          onApply={value => apply(value, section)}
-        />
-      )}
+      {filterRowVisible &&
+        section !== 'storage' &&
+        section !== 'settings' &&
+        section !== 'help' &&
+        section !== 'panels' && (
+          <ActiveFilters
+            libraryName={library?.name}
+            folderName={folders.data?.current.name}
+            filters={filters}
+            onApply={value => apply(value, section)}
+          />
+        )}
       <div className="flex min-h-0 flex-1">
         <aside
           hidden={section === 'reels' || section === 'panels'}
@@ -1157,13 +1169,28 @@ export function App() {
               <Storage
                 libraries={libraries.data ?? []}
                 initialLibrary={filters.libraryId}
+                folderId={filters.folderId}
+                drill={(libraryId, folderId, kind) => {
+                  apply({ libraryId, folderId }, 'storage')
+                  window.history.replaceState(
+                    {
+                      ...window.history.state,
+                      storageView: { library: libraryId, kind, files: false, expanded: false, cursors: [] },
+                    },
+                    '',
+                  )
+                }}
                 switchLibrary={id => apply({ libraryId: id }, 'storage')}
                 restoreTop={restoreScrollTop}
                 open={openViewer}
-                locate={(libraryId, folderId, id) => {
+                locate={(libraryId, folderId, id, name, size) => {
                   apply({ libraryId, folderId })
                   setRevealMediaId(id ?? null)
-                  window.history.replaceState({ ...window.history.state, fromStorage: true }, '', window.location.href)
+                  window.history.replaceState(
+                    { ...window.history.state, storageTarget: { id, name, size } },
+                    '',
+                    window.location.href,
+                  )
                 }}
               />
             </Suspense>
@@ -1171,15 +1198,21 @@ export function App() {
             <Help onBack={closeHelp} />
           ) : (
             <>
+              {located && (
+                <div className="flex shrink-0 items-center gap-3 border-b border-line bg-surface px-4 py-1 text-sm">
+                  <QuietButton compact onClick={() => window.history.back()}>
+                    {t('app:storage.back')}
+                  </QuietButton>
+                  <span className="min-w-0 flex-1 truncate" dir="auto" title={located.name}>
+                    {located.name.split('/').pop()}
+                  </span>
+                  <strong className="shrink-0 tabular-nums text-accent">{bytes(located.size)}</strong>
+                </div>
+              )}
               {section !== 'reels' && (
                 <div className="shrink-0 space-y-2 px-4 pb-2 pt-3 sm:px-6 sm:pb-3 sm:pt-4">
                   <div className="flex min-w-0 items-center gap-2">
                     <div className="flex min-w-0 flex-1 items-center gap-2">
-                      {section === 'library' && window.history.state?.fromStorage && (
-                        <QuietButton compact onClick={() => window.history.back()}>
-                          {t('app:storage.back')}
-                        </QuietButton>
-                      )}
                       {section === 'library' && filters.folderId && (
                         <FolderOpen className="size-5 shrink-0 text-accent" />
                       )}
@@ -1433,6 +1466,7 @@ export function App() {
                       }
                       scopeError={section === 'library' ? folders.error : null}
                       restoreScrollTop={restoreScrollTop}
+                      locatedId={located?.id}
                       revealMediaId={revealMediaId}
                       onRevealComplete={finishReveal}
                       onScrollPosition={recordScroll}

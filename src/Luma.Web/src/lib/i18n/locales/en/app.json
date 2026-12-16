@@ -182,6 +182,8 @@
     "largestFiles": "Largest files",
     "largestFolders": "Largest folders",
     "jump": "Jump to duplicates",
+    "up": "Up one folder",
+    "direct": "Files here only ×",
     "empty": "No matching entries.",
     "actions": "Actions for {{name}}",
     "previous": "Previous",

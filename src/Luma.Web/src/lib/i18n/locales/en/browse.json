@@ -68,7 +68,7 @@
     "folder": "Folder",
     "date": "Date",
     "reshuffle": "Reshuffle",
-    "foldersAreSortedByNameAndFollowTheSelected": "Folders sort by name in the direction you choose. The other sort options apply to photos and videos.",
+    "foldersAreSortedByNameAndFollowTheSelected": "Size includes files in subfolders. Both date options use the folder’s modified date. Other options sort folders by name.",
     "media": "Media",
     "mediaType": "Media type",
     "photosAndVideos": "Photos and videos",

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useLayoutEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ellipsis, Folder, File, RefreshCw } from 'lucide-react'
+import { ChevronRight, ArrowUp, Copy, Ellipsis, Folder, File, RefreshCw } from 'lucide-react'
 import type { components } from '../../lib/api/generated'
 import { t } from '../../lib/i18n'
 import { IconButton, QuietButton, Select } from '../../components/ui/Controls'
@@ -16,10 +16,12 @@ type Page = components['schemas']['StoragePage']
 type Props = {
   libraries: Library[]
   initialLibrary?: number
+  folderId?: number
+  drill: (library: number, folder: number | undefined, kind: string) => void
   switchLibrary: (id: number) => void
   restoreTop: number
   open: (item: Media) => void
-  locate: (library: number, folder: number, id?: number) => void
+  locate: (library: number, folder: number, id: number | undefined, name: string, size: number) => void
 }
 const label = (row: Row) => (row.kind === 'root' ? t('app:storage.root') : row.name)
 const kinds = ['all', 'image', 'video', 'other'] as const
@@ -34,8 +36,25 @@ const colors = [
   'text-ink',
   'text-line',
 ]
-type View = { library?: number; kind: string; files: boolean; expanded: boolean; cursors: string[]; highlight?: number }
-export default function Storage({ libraries, initialLibrary, switchLibrary, open, locate, restoreTop }: Props) {
+type View = {
+  library?: number
+  kind: string
+  files: boolean
+  direct?: boolean
+  expanded: boolean
+  cursors: string[]
+  highlight?: number
+}
+export default function Storage({
+  libraries,
+  initialLibrary,
+  folderId,
+  drill,
+  switchLibrary,
+  open,
+  locate,
+  restoreTop,
+}: Props) {
   const [view, setView] = useState<View>(
     () =>
       history.state?.storageView ?? {
@@ -63,10 +82,14 @@ export default function Storage({ libraries, initialLibrary, switchLibrary, open
   useEffect(() => {
     if (!history.state?.lumaModal) history.replaceState({ ...history.state, storageView: view }, '')
   }, [view])
+  const scope = (folderId ? '&folderId=' + folderId : '') + (view.direct ? '&direct=true' : '')
   const query = (cursor: string) => ({
-    queryKey: ['storage', libraryId, kind, files, cursor],
+    queryKey: ['storage', libraryId, kind, files, scope, cursor],
     queryFn: ({ signal }: { signal: AbortSignal }) =>
-      request<Page>('/api/storage?libraryId=' + libraryId + '&kind=' + kind + '&files=' + files + cursor, signal),
+      request<Page>(
+        '/api/storage?libraryId=' + libraryId + '&kind=' + kind + '&files=' + files + scope + cursor,
+        signal,
+      ),
     enabled: !!libraryId,
     staleTime: 15000,
   })
@@ -108,6 +131,11 @@ export default function Storage({ libraries, initialLibrary, switchLibrary, open
       setMenu(null)
     }
   }
+  function inspect(row: Row) {
+    if (row.kind === 'folder') return drill(libraryId, row.folderId, kind)
+    if (row.kind === 'root') return change({ files: true, direct: true })
+    focusRow(row.id)
+  }
   function focusRow(id: number) {
     setView({ ...view, expanded: true, cursors: [], highlight: id })
     requestAnimationFrame(() => document.getElementById('entry-' + id)?.scrollIntoView({ block: 'nearest' }))
@@ -130,6 +158,14 @@ export default function Storage({ libraries, initialLibrary, switchLibrary, open
               </option>
             ))}
           </Select>
+          {kind !== 'other' && (
+            <IconButton
+              label={t('app:storage.jump')}
+              onClick={() => document.getElementById('duplicates')?.scrollIntoView()}
+            >
+              <Copy className="size-4" />
+            </IconButton>
+          )}
           <IconButton
             label={t('app:storage.refresh')}
             onClick={() => void client.invalidateQueries({ queryKey: ['storage'] })}
@@ -156,13 +192,37 @@ export default function Storage({ libraries, initialLibrary, switchLibrary, open
                 key={String(v)}
                 aria-pressed={v === files}
                 className={files === v ? 'bg-surface text-accent' : ''}
-                onClick={() => change({ files: v })}
+                onClick={() => change({ files: v, direct: false })}
               >
                 {t(v ? 'app:storage.files' : 'app:app.folders')}
               </QuietButton>
             ))}
           </div>
         </div>
+        {(folderId || view.direct) && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <QuietButton
+              compact
+              onClick={() => (folderId ? drill(libraryId, undefined, kind) : change({ direct: false, files: false }))}
+            >
+              {library.name}
+            </QuietButton>
+            {folderId && (
+              <>
+                <QuietButton compact onClick={() => drill(libraryId, first.data?.parentId ?? undefined, kind)}>
+                  <ArrowUp className="size-4" />
+                  {t('app:storage.up')}
+                </QuietButton>
+                <span className="break-all">{first.data?.folderPath}</span>
+              </>
+            )}
+            {view.direct && (
+              <QuietButton compact onClick={() => change({ direct: false })}>
+                {t('app:storage.direct')}
+              </QuietButton>
+            )}
+          </div>
+        )}
         {first.data && !first.data.scanned && <p className="text-sm text-muted">{t('app:storage.partial')}</p>}
         {first.isPending ? (
           <p role="status">{t('app:storage.loading')}</p>
@@ -194,7 +254,7 @@ export default function Storage({ libraries, initialLibrary, switchLibrary, open
                     className={colors[slice.row ? i : 8]}
                     strokeDasharray={slice.percent + ' 100'}
                     strokeDashoffset={-slice.start}
-                    onClick={() => slice.row && focusRow(slice.row.id)}
+                    onClick={() => slice.row && inspect(slice.row)}
                   />
                 ))}
               </svg>
@@ -209,7 +269,7 @@ export default function Storage({ libraries, initialLibrary, switchLibrary, open
                   key={i}
                   type="button"
                   disabled={!row}
-                  onClick={() => row && focusRow(row.id)}
+                  onClick={() => row && inspect(row)}
                   className="flex min-h-10 w-full items-center gap-3 rounded-lg px-2 text-sm enabled:hover:bg-surface"
                 >
                   <span className={'size-3 shrink-0 rounded-full bg-current ' + colors[row ? i : 8]} />
@@ -227,12 +287,6 @@ export default function Storage({ libraries, initialLibrary, switchLibrary, open
             <h2 className="text-lg font-semibold">
               {t(files ? 'app:storage.largestFiles' : 'app:storage.largestFolders')}
             </h2>
-            <button
-              className="text-sm text-accent"
-              onClick={() => document.getElementById('duplicates')?.scrollIntoView()}
-            >
-              {t('app:storage.jump')}
-            </button>
           </div>
           {message && <p role="status">{message}</p>}
           {details.error && <p role="alert">{errorMessage(details.error)}</p>}
@@ -249,7 +303,15 @@ export default function Storage({ libraries, initialLibrary, switchLibrary, open
                 }
               >
                 {files ? <File className="size-4 shrink-0" /> : <Folder className="size-4 shrink-0" />}
-                {playable ? (
+                {row.kind === 'folder' || row.kind === 'root' ? (
+                  <button
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left hover:text-accent"
+                    onClick={() => inspect(row)}
+                  >
+                    <span className="break-all">{label(row).split('/').pop()}</span>
+                    <ChevronRight className="size-4 shrink-0 text-muted" />
+                  </button>
+                ) : playable ? (
                   <button
                     className="min-w-0 flex-1 break-all text-left hover:text-accent"
                     onClick={() => void preview(row.id)}
@@ -320,7 +382,8 @@ export default function Storage({ libraries, initialLibrary, switchLibrary, open
         onHistoryClosed={() => {
           const item = jump.current
           jump.current = null
-          if (item) locate(libraryId, item.folderId, item.kind === 'folder' ? undefined : item.id)
+          if (item)
+            locate(libraryId, item.folderId, item.kind === 'folder' ? undefined : item.id, item.name, item.bytes)
         }}
       >
         <div className="grid gap-3 p-5">

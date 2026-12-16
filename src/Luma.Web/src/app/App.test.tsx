@@ -1391,7 +1391,7 @@ describe('folder actions', () => {
     expect(await within(dialog).findByRole('status')).toHaveTextContent('Added this scan to Background jobs.')
   })
 
-  it('orders folders by their date for date sorts and by name for every other sort', async () => {
+  it('orders folders by their date for date sorts by size for size sorts and by name otherwise', async () => {
     const fetch = folderApi()
     const folderSorts = () =>
       fetch.mock.calls
@@ -1404,7 +1404,7 @@ describe('folder actions', () => {
     expect(folderSorts().at(-1)).toBe('modified')
     for (const [sort, expected] of [
       ['name', 'name'],
-      ['size', 'name'],
+      ['size', 'size'],
       ['captured', 'modified'],
     ]) {
       window.history.replaceState(null, '', `/?libraryId=1&folderId=2&sort=${sort}`)
