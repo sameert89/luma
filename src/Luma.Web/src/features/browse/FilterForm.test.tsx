@@ -35,3 +35,22 @@ it('lifts Apply and Reset to the bottom edge as soon as a filter changes', async
   await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
   expect(apply).toHaveBeenCalledWith({ sort: 'name' })
 })
+
+it('offers only relevant group and scope choices in Flick', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('[]')),
+  )
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  render(
+    <QueryClientProvider client={client}>
+      <FilterForm flick value={{ mediaType: 'motion' }} onApply={vi.fn()} />
+    </QueryClientProvider>,
+  )
+  expect(screen.queryByRole('combobox', { name: 'Availability' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('checkbox', { name: 'Include subfolders' })).not.toBeInTheDocument()
+  const groups = screen.getByRole('combobox', { name: 'Group by' }) as HTMLSelectElement
+  expect([...groups.options].map(x => x.value)).toEqual(['none', 'folder', 'date', 'type'])
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Media type' }), 'video')
+  expect([...groups.options].map(x => x.value)).toEqual(['none', 'folder', 'date'])
+})

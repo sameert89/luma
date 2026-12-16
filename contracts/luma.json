@@ -5518,6 +5518,10 @@
           "pageCursor": {
             "type": "string",
             "nullable": true
+          },
+          "currentGroup": {
+            "type": "string",
+            "nullable": true
           }
         }
       },

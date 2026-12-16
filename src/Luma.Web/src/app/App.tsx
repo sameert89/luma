@@ -1,3 +1,4 @@
+import { flickFilters } from '../features/browse/flickFilters'
 import { bytes } from '../features/storage/chart'
 import { startUploadRecovery } from '../features/uploads/uploadQueue'
 import { clipboardSnapshot, subscribeClipboard } from '../features/files/clipboard'
@@ -180,7 +181,9 @@ export function App() {
   const [persistedView] = useState(readPersistedView)
   const [filters, setFilters] = useState<Filters>(() => {
     const value = persistedView?.filters ?? readFilters()
-    return (persistedView?.section ?? readSection()) === 'reels' ? { mediaType: reelsMediaType, ...value } : value
+    if ((persistedView?.section ?? readSection()) !== 'reels') return value
+    const saved = persistedView || new URLSearchParams(location.search).get('view') === 'reels'
+    return flickFilters(saved ? value : { mediaType: reelsMediaType, ...value })
   })
   const [section, setSection] = useState<Section>(() => persistedView?.section ?? readSection())
   const [settingsOrigin, setSettingsOrigin] = useState<Experience>(
@@ -426,8 +429,9 @@ export function App() {
       // Modal owns this traversal. Handling it here as page navigation would reopen a
       // viewer whose URL still contains its media marker while the close is settling.
       if (event.state?.lumaModal || activeRef.current || isModalHistoryClosing()) return
-      const value = event.state?.filters ?? readFilters()
       const target: Section = event.state?.section ?? readSection()
+      const restored = event.state?.filters ?? readFilters()
+      const value = target === 'reels' ? flickFilters(restored) : restored
       const urlId = Number(new URLSearchParams(window.location.search).get('media'))
       const mediaId =
         Number.isSafeInteger(event.state?.mediaId) && event.state.mediaId > 0
@@ -478,6 +482,7 @@ export function App() {
     return () => window.removeEventListener('popstate', back)
   }, [])
   function apply(value: Filters, target: Section = 'library', reelStart: number | null = null) {
+    if (target === 'reels') value = flickFilters(value)
     rememberScroll()
     destinationScroll(target, value)
     setReelsStart(reelStart)
@@ -540,10 +545,7 @@ export function App() {
     else if (target === 'collections') apply({}, target)
     else if (target === 'reels') {
       const saved = flickSnapshot.current.filters
-      apply(
-        ungroupTags({ ...saved, ...reelsSortFields(reelsSort(), saved), mediaType: saved.mediaType ?? reelsMediaType }),
-        target,
-      )
+      apply({ ...saved, ...reelsSortFields(reelsSort(), saved) }, target)
     } else if (target === 'library' || target === 'search')
       apply(experience === 'flick' || experience === 'panels' ? gallerySnapshot.current.filters : filters, target)
     else {
@@ -590,7 +592,7 @@ export function App() {
 
   function submitSearch() {
     if (section === 'reels') {
-      apply({ ...filters, q: search.trim() || undefined, mediaType: 'video' }, 'reels')
+      apply({ ...filters, q: search.trim() || undefined }, 'reels')
       return
     }
     if (!search.trim()) {
@@ -604,10 +606,15 @@ export function App() {
   // and a file opens that file over results for its name so the viewer can move on to similar names.
   function chooseSuggestion(suggestion: SearchSuggestion) {
     if (section === 'reels') {
-      if (suggestion.kind === 'tag') apply({ mediaType: 'video', tag: [suggestion.label] }, 'reels')
+      const { mediaType, sort, order, seed, groupBy } = filters
+      const feed = { mediaType, sort, order, seed, groupBy }
+      if (suggestion.kind === 'tag') apply({ ...feed, tag: [suggestion.label] }, 'reels')
       else if (suggestion.kind === 'folder')
-        apply({ mediaType: 'video', libraryId: suggestion.libraryId ?? undefined, folderId: suggestion.id }, 'reels')
-      else apply({ mediaType: 'video', q: suggestion.label }, 'reels', suggestion.id)
+        apply(
+          { ...feed, recursive: true, libraryId: suggestion.libraryId ?? undefined, folderId: suggestion.id },
+          'reels',
+        )
+      else apply({ ...feed, q: suggestion.label }, 'reels', suggestion.id)
       return
     }
     if (section === 'library') searchOrigin.current = 'library'
@@ -765,7 +772,7 @@ export function App() {
   // Continues the viewer's current place in Reels: same scope and filters, limited to
   // media that moves, starting at this item.
   function watchOnReels(item: Media) {
-    const value = ungroupTags(filters)
+    const value = flickFilters(filters)
     const top = viewerScrollTop.current
     scrollPositions.current.set(scrollKey(section, filters), top)
     const returnParams = new URLSearchParams(queryString(filters))
@@ -980,7 +987,11 @@ export function App() {
           onSuggestion={chooseSuggestion}
           searchRequested={searchFocusRequested}
           scope={`${section}:${queryString(filters)}`}
-          suggestionsUrl={section === 'reels' ? '/api/search/suggestions?mediaType=video' : undefined}
+          suggestionsUrl={
+            section === 'reels' && filters.mediaType
+              ? '/api/search/suggestions?mediaType=' + encodeURIComponent(filters.mediaType)
+              : undefined
+          }
           hideSearch={section === 'storage' || section === 'settings' || section === 'help'}
           onSettings={section !== 'settings' && section !== 'help' ? () => navigateSection('settings') : undefined}
           actions={
@@ -1511,6 +1522,7 @@ export function App() {
         sheet
       >
         <FilterForm
+          flick={section === 'reels'}
           value={filters}
           onApply={value =>
             apply(value, section === 'library' || section === 'search' || section === 'reels' ? section : 'search')

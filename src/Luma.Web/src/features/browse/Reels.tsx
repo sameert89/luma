@@ -271,6 +271,14 @@ export function Reels({
   // Three actual neighbours, never an unbounded feed. Reordering keyed stages
   // preserves the native player and its decoded frame in both directions.
   const stages = [previous, item, next].filter((clip): clip is Media => !!clip)
+  const group =
+    filters.groupBy === 'type'
+      ? t(item.mediaType === 'video' ? 'browse:filterForm.videos' : 'browse:filterForm.photos')
+      : filters.groupBy === 'date'
+        ? item.effectiveDate.slice(0, 10)
+        : filters.groupBy === 'folder'
+          ? (neighbors.data?.currentGroup ?? (base?.id === item.id ? base.groupLabel : null))
+          : null
   const liked = item.preference === 'liked'
   return (
     <section
@@ -278,6 +286,14 @@ export function Reels({
       aria-label={t('browse:reels.flick')}
       className="relative flex min-h-0 flex-1 flex-col bg-canvas"
     >
+      {group && !isFullscreen && (
+        <div
+          role="status"
+          className="pointer-events-none absolute inset-x-4 top-3 z-10 mx-auto w-fit max-w-full truncate rounded-full bg-canvas/90 px-3 py-1 text-sm font-medium text-ink"
+        >
+          {group}
+        </div>
+      )}
       {/* Reels loop until the person moves on; auto-scroll advances at the end instead. */}
       <div
         ref={scroll.viewport}

@@ -1738,6 +1738,7 @@ export interface components {
             previous: components["schemas"]["MediaSummary"] | null;
             next: components["schemas"]["MediaSummary"] | null;
             pageCursor?: string | null;
+            currentGroup?: string | null;
         };
         MediaPage: {
             items: components["schemas"]["MediaSummary"][];

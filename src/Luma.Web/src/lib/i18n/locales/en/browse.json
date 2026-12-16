@@ -52,6 +52,7 @@
   },
   "filterForm": {
     "orderAndGrouping": "Order and grouping",
+    "flickGroups": "Flick plays one group at a time. Swipe past the last item to start the next group.",
     "sortBy": "Sort by",
     "modifiedDate": "Modified date",
     "capturedDate": "Captured date",

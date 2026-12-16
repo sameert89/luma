@@ -255,7 +255,14 @@ public sealed class MediaBrowser(Database database, CursorSigner cursors)
         var previous = await ListAsync(query with { Limit = 1, Cursor = cursors.Encode(query.Fingerprint(), ordering.Tuple(row), id, true) }, ct);
         var next = await ListAsync(query with { Limit = 1, Cursor = cursors.Encode(query.Fingerprint(), ordering.Tuple(row), id, false) }, ct);
         // The forward cursor after the previous item starts a bounded page at the current item.
-        return new(previous.Items.FirstOrDefault(), next.Items.FirstOrDefault(), previous.NextCursor);
+        // A restored Flick item has no page summary. Resolve its group even when both neighbours are outside it.
+        var currentGroup = query.GroupBy == "folder"
+            ? await db.QuerySingleAsync<string>(new CommandDefinition("""
+                SELECT CASE WHEN f.RelativePath='' THEN l.Name ELSE l.Name||' / '||f.RelativePath END
+                FROM Folders f JOIN Libraries l ON l.Id=f.LibraryId WHERE f.Id=@FolderId
+                """, new { row.FolderId }, cancellationToken: ct))
+            : query.GroupBy is "date" or "type" ? ordering.GroupKey(row) : null;
+        return new(previous.Items.FirstOrDefault(), next.Items.FirstOrDefault(), previous.NextCursor, currentGroup);
     }
     private static async Task<IReadOnlyList<MediaSummary>> SummariesAsync(SqliteConnection db, SqliteTransaction tx, IReadOnlyList<MediaRow> rows, CancellationToken ct)
     {

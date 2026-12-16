@@ -23,9 +23,18 @@ function FilterSection({ title, children }: { title: string; children: ReactNode
   )
 }
 
-export function FilterForm({ value, onApply }: { value: Filters; onApply: (filters: Filters) => void }) {
+export function FilterForm({
+  value,
+  onApply,
+  flick = false,
+}: {
+  flick?: boolean
+  value: Filters
+  onApply: (filters: Filters) => void
+}) {
   const [draft, setDraft] = useState<Filters>(value)
   const [tag, setTag] = useState('')
+  const singleType = flick && !!draft.mediaType && draft.mediaType !== 'motion'
   const recursiveId = useId()
   const libraries = useQuery({
     queryKey: ['libraries'],
@@ -106,19 +115,26 @@ export function FilterForm({ value, onApply }: { value: Filters; onApply: (filte
               </Select>
             </Field>
             <Field label={t('browse:filterForm.groupBy')}>
-              <Select value={draft.groupBy ?? 'none'} onChange={event => set('groupBy', event.target.value)}>
+              <Select
+                value={singleType && draft.groupBy === 'type' ? 'none' : (draft.groupBy ?? 'none')}
+                onChange={event => set('groupBy', event.target.value)}
+              >
                 <option value="none">{t('browse:filterForm.noGrouping')}</option>
-                <option value="tag">{t('browse:filterForm.tags')}</option>
+                {!flick && <option value="tag">{t('browse:filterForm.tags')}</option>}
                 <option value="folder">{t('browse:filterForm.folder')}</option>
                 <option value="date">{t('browse:filterForm.date')}</option>
-                <option value="type">{t('browse:filterForm.type')}</option>
+                {!singleType && <option value="type">{t('browse:filterForm.type')}</option>}
               </Select>
             </Field>
             {draft.sort === 'shuffle' && (
               <QuietButton onClick={() => set('seed', shuffleSeed())}>{t('browse:filterForm.reshuffle')}</QuietButton>
             )}
           </div>
-          <p className="mt-2 text-sm text-muted">{t('browse:filterForm.foldersAreSortedByNameAndFollowTheSelected')}</p>
+          <p className="mt-2 text-sm text-muted">
+            {t(
+              flick ? 'browse:filterForm.flickGroups' : 'browse:filterForm.foldersAreSortedByNameAndFollowTheSelected',
+            )}
+          </p>
         </FilterSection>
         <FilterSection title={t('browse:filterForm.media')}>
           <div className={twoColumns}>
@@ -156,16 +172,18 @@ export function FilterForm({ value, onApply }: { value: Filters; onApply: (filte
                 <option value="neutral">{t('browse:filterForm.unrated')}</option>
               </Select>
             </Field>
-            <Field label={t('browse:filterForm.availability')}>
-              <Select
-                value={draft.availability ?? 'present'}
-                onChange={event => set('availability', event.target.value)}
-              >
-                <option value="present">{t('browse:filterForm.present')}</option>
-                <option value="missing">{t('browse:filterForm.missing')}</option>
-                <option value="all">{t('browse:filterForm.allRecords')}</option>
-              </Select>
-            </Field>
+            {!flick && (
+              <Field label={t('browse:filterForm.availability')}>
+                <Select
+                  value={draft.availability ?? 'present'}
+                  onChange={event => set('availability', event.target.value)}
+                >
+                  <option value="present">{t('browse:filterForm.present')}</option>
+                  <option value="missing">{t('browse:filterForm.missing')}</option>
+                  <option value="all">{t('browse:filterForm.allRecords')}</option>
+                </Select>
+              </Field>
+            )}
             <Field label={t('browse:filterForm.tagState')}>
               <Select
                 value={draft.tagged === undefined ? '' : String(draft.tagged)}
@@ -227,14 +245,16 @@ export function FilterForm({ value, onApply }: { value: Filters; onApply: (filte
               />
             </Field>
           </div>
-          <label htmlFor={recursiveId} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-muted">
-            <Checkbox
-              id={recursiveId}
-              checked={draft.recursive ?? false}
-              onChange={event => set('recursive', event.target.checked)}
-            />
-            {t('browse:filterForm.includeSubfolders')}
-          </label>
+          {(!flick || draft.folderId) && (
+            <label htmlFor={recursiveId} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-muted">
+              <Checkbox
+                id={recursiveId}
+                checked={draft.recursive ?? false}
+                onChange={event => set('recursive', event.target.checked)}
+              />
+              {t('browse:filterForm.includeSubfolders')}
+            </label>
+          )}
         </FilterSection>
         <FilterSection title={t('browse:filterForm.date')}>
           <div className={twoColumns}>
@@ -323,7 +343,9 @@ export function FilterForm({ value, onApply }: { value: Filters; onApply: (filte
         className={`flex shrink-0 gap-3 border-t border-line bg-canvas px-5 py-4 ${changed ? 'motion-rise sticky bottom-0 z-10 shadow-lg' : ''}`}
       >
         <Button type="submit">{t('browse:filterForm.applyFilters')}</Button>
-        <QuietButton onClick={() => onApply({})}>{t('browse:filterForm.resetFilters')}</QuietButton>
+        <QuietButton onClick={() => onApply(flick ? { mediaType: 'motion' } : {})}>
+          {t('browse:filterForm.resetFilters')}
+        </QuietButton>
       </div>
     </form>
   )

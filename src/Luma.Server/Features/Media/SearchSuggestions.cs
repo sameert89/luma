@@ -57,21 +57,21 @@ public static class SearchSuggestions
 
     public static async Task<IReadOnlyList<SearchSuggestion>> SuggestAsync(Database database, string? q, int limit, CancellationToken ct, string? mediaType = null)
     {
-        if (mediaType is not (null or "video")) throw ApiRequestException.Invalid();
+        if (mediaType is not (null or "video" or "image" or "gif" or "motion")) throw ApiRequestException.Invalid();
         if (limit is < 1 or > 20 || q?.Length > 200) throw ApiRequestException.Invalid();
         var text = q?.Trim() ?? "";
         if (text.Length == 0) return [];
         var key = SearchText.Key(text);
         var end = key + "\U0010FFFF";
         await using var db = await database.OpenAsync(ct);
-        var typePredicate = mediaType is null ? "" : " AND m.MediaType='video'";
+        var typePredicate = TypePredicate(mediaType);
         var substring = text.EnumerateRunes().Count() >= 3;
         var fts = "NameKey:\"" + key.Replace("\"", "\"\"") + "\"";
-        var tags = (await db.QueryAsync<SuggestionRow>(new CommandDefinition(mediaType is null ? TagQuery : TagQuery.Replace("WHERE mt.TagId=t.Id", "WHERE mt.TagId=t.Id AND m.MediaType='video'"), new { key, end, count = Math.Min(MaximumTags, limit) }, cancellationToken: ct))).ToList();
+        var tags = (await db.QueryAsync<SuggestionRow>(new CommandDefinition(mediaType is null ? TagQuery : TagQuery.Replace("WHERE mt.TagId=t.Id", "WHERE mt.TagId=t.Id" + typePredicate), new { key, end, count = Math.Min(MaximumTags, limit) }, cancellationToken: ct))).ToList();
         var folderCount = Math.Min(MaximumFolders, limit - tags.Count);
-        var folders = folderCount <= 0 ? [] : (await db.QueryAsync<FolderRow>(new CommandDefinition(VideoFolders(FolderPrefixQuery, mediaType), new { key, end, count = folderCount }, cancellationToken: ct))).ToList();
+        var folders = folderCount <= 0 ? [] : (await db.QueryAsync<FolderRow>(new CommandDefinition(MatchingFolders(FolderPrefixQuery, mediaType), new { key, end, count = folderCount }, cancellationToken: ct))).ToList();
         if (substring && folders.Count < folderCount)
-            folders.AddRange(await db.QueryAsync<FolderRow>(new CommandDefinition(VideoFolders(FolderSubstringQuery, mediaType), new { key, fts, count = folderCount - folders.Count }, cancellationToken: ct)));
+            folders.AddRange(await db.QueryAsync<FolderRow>(new CommandDefinition(MatchingFolders(FolderSubstringQuery, mediaType), new { key, fts, count = folderCount - folders.Count }, cancellationToken: ct)));
         var remaining = limit - tags.Count - folders.Count;
         var files = new List<SuggestionRow>();
         if (remaining > 0)
@@ -88,7 +88,22 @@ public static class SearchSuggestions
             .. files.Select(x => new SearchSuggestion("file", x.Label, x.Id, FolderOf(x.Detail)))];
     }
 
-    private static string VideoFolders(string sql, string? mediaType) => mediaType is null ? sql : sql.Replace("AND l.Enabled=1", "AND l.Enabled=1 AND EXISTS(SELECT 1 FROM Media vm WHERE vm.LibraryId=f.LibraryId AND vm.MediaType='video' AND vm.Availability='present' AND (vm.FolderId=f.Id OR (vm.PathKey>=f.PathKey||'/' AND vm.PathKey<f.PathKey||'0')))");
+    private static string TypePredicate(string? mediaType) => mediaType switch
+    {
+        "image" => " AND m.MediaType='image'",
+        "video" => " AND m.MediaType='video'",
+        "gif" => " AND m.Extension='.gif'",
+        "motion" => " AND (m.MediaType='video' OR m.Extension='.gif')",
+        _ => ""
+    };
+
+    private static string MatchingFolders(string sql, string? mediaType) => mediaType is null ? sql :
+        sql.Replace("AND l.Enabled=1", $"""
+            AND l.Enabled=1 AND EXISTS(
+                SELECT 1 FROM FolderAncestry a JOIN Media m ON m.FolderId=a.DescendantId
+                WHERE a.AncestorId=f.Id AND m.Availability='present' {TypePredicate(mediaType)}
+                AND m.FolderId NOT IN ({HiddenFolders.Descendants}))
+            """);
 
     // Where the file lives, so identical names in different folders can be told apart.
     private static string? FolderOf(string? relativePath)

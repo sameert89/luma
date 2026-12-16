@@ -101,3 +101,14 @@ test('folder ranking drills into Storage and limits Files to the selected subtre
   await page.goBack()
   await expect(page.getByRole('heading', { name: 'Largest folders' })).toBeVisible()
 })
+
+test('Flick crosses folder boundaries and shows the group when resuming a feed', async ({ page }) => {
+  await page.goto('/flick?view=reels&libraryId=1&groupBy=folder&sort=name&order=asc&media=1499')
+  const region = page.getByRole('region', { name: 'Flick', exact: true })
+  await expect(region.getByText('Sample library', { exact: true })).toBeVisible()
+  await region.getByRole('button', { name: 'Flick menu' }).click()
+  await region.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(region.getByText('Sample library / Trips', { exact: true })).toBeVisible()
+  await region.getByRole('button', { name: 'Previous', exact: true }).click()
+  await expect(region.getByText('Sample library', { exact: true })).toBeVisible()
+})
