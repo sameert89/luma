@@ -739,7 +739,7 @@ it('offers persisted resume and start-over choices only for a partially watched 
   vi.restoreAllMocks()
 })
 
-it.each([false, true])('keeps the full right-quarter volume lane with native scrolling=%s', scrollNavigation => {
+it.each([false, true])('limits Flick volume to the rightmost tenth with native scrolling=%s', scrollNavigation => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
   vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
@@ -770,18 +770,20 @@ it.each([false, true])('keeps the full right-quarter volume lane with native scr
     y: 0,
     toJSON: () => ({}),
   })
-  fireEvent.pointerDown(stage, { pointerId: 1, button: 0, clientX: 350, clientY: 500 })
-  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 350, clientY: 660 })
-  fireEvent.pointerUp(stage, { pointerId: 1, clientX: 350, clientY: 660 })
+  fireEvent.pointerDown(stage, { pointerId: 1, button: 0, clientX: 380, clientY: 500 })
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 380, clientY: 660 })
+  fireEvent.pointerUp(stage, { pointerId: 1, clientX: 380, clientY: 660 })
   expect(container.querySelector('video')!.volume).toBe(0)
   expect(screen.getByRole('status')).toHaveTextContent('Volume 0%')
   expect(navigate).not.toHaveBeenCalled()
-  fireEvent.pointerDown(stage, { pointerId: 2, button: 0, clientX: 150, clientY: 500 })
-  fireEvent.pointerMove(stage, { pointerId: 2, clientX: 150, clientY: 300 })
-  fireEvent.pointerUp(stage, { pointerId: 2, clientX: 150, clientY: 300 })
+  fireEvent.pointerDown(stage, { pointerId: 2, button: 0, clientX: 350, clientY: 500 })
+  fireEvent.pointerMove(stage, { pointerId: 2, clientX: 350, clientY: 300 })
+  fireEvent.pointerUp(stage, { pointerId: 2, clientX: 350, clientY: 300 })
+  expect(container.querySelector('video')!.volume).toBe(0)
   if (scrollNavigation) {
     expect(navigate).not.toHaveBeenCalled() // Native scrolling owns navigation outside the lane.
-    expect(container.querySelector('[data-volume-lane]')).toHaveClass('w-1/4', 'touch-none')
+    expect(container.querySelector('[data-volume-lane]')).toHaveClass('touch-none')
+    expect(container.querySelector('[data-volume-lane]')).toHaveStyle({ width: '10%' })
   } else expect(navigate).toHaveBeenCalledWith('next')
   vi.restoreAllMocks()
 })

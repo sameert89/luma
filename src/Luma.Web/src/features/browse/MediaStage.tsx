@@ -32,6 +32,7 @@ const fillKeys = { viewer: 'luma-viewer-fill', reels: 'luma-reels-fill' }
 
 // Reels gestures: the strip that holds the seek control, and how long a second tap may take.
 const seekStripHeight = 140
+const flickVolumePercent = 10
 const doubleTapMs = 280
 // Pressing and holding a playing video runs it at double speed until release.
 const holdMs = 450
@@ -697,13 +698,13 @@ export function MediaStage({
           pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
           gesture.current = { x: event.clientX, y: event.clientY, distance: 0 }
           const bounds = event.currentTarget.getBoundingClientRect()
-          // The right quarter is the volume lane in both players. Reels keeps vertical
-          // previous/next swipes everywhere else, so the gestures remain unambiguous.
+          // Leave room for right-thumb scrolling in Flick. Gallery keeps its wider volume area.
+          const volumeWidth = bounds.width * (reels ? flickVolumePercent / 100 : 0.25)
           if (
             isVideo &&
             pointers.current.size === 1 &&
             zoomRef.current === 1 &&
-            event.clientX > bounds.left + bounds.width * 0.75 &&
+            event.clientX > bounds.left + bounds.width - volumeWidth &&
             event.clientY < bounds.bottom - seekStripHeight
           )
             volumeSwipe.current = { y: event.clientY, volume, active: false }
@@ -902,12 +903,12 @@ export function MediaStage({
         )}
         {isVideo && reels && scrollNavigation && (
           // touch-action is decided at touch-down. This hit area reserves the same
-          // right quarter as the gesture handler before native scrolling can claim it.
+          // edge as the gesture handler before native scrolling can claim it.
           <div
             aria-hidden="true"
             data-volume-lane
-            className="absolute right-0 top-0 w-1/4 touch-none"
-            style={{ bottom: seekStripHeight }}
+            className="absolute right-0 top-0 touch-none"
+            style={{ bottom: seekStripHeight, width: `${flickVolumePercent}%` }}
           />
         )}
         {isVideo && volumeOverlay && (
