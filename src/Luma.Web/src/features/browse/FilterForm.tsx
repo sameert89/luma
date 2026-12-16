@@ -2,7 +2,7 @@ import { ChevronRight } from 'lucide-react'
 import { removeFolder, useSelection } from './searchScope'
 import type { SearchSuggestion } from '../../components/ui/SearchHeader'
 import { t } from '../../lib/i18n'
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { shuffleSeed } from './shuffleSeed'
 import { Button } from '../../components/ui/Button'
@@ -17,9 +17,19 @@ const fingerprint = (value: Filters) =>
     .sort()
     .join('&')
 
-function FilterSection({ title, summary, children }: { title: string; summary?: string; children: ReactNode }) {
+function FilterSection({
+  title,
+  active,
+  summary,
+  children,
+}: {
+  title: string
+  active: boolean
+  summary?: string
+  children: ReactNode
+}) {
   return (
-    <details className="group border-b border-line">
+    <details open={active} className="group border-b border-line">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 py-2 text-sm font-semibold text-ink">
         <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted group-open:rotate-90" />
         <span className="shrink-0">{title}</span>
@@ -40,9 +50,28 @@ export function FilterForm({
   onApply: (filters: Filters) => void
 }) {
   const [draft, setDraft] = useState<Filters>(value)
+  // Use the applied filters so clearing or editing a field doesn't collapse its section.
+  const has = (...keys: (keyof Filters)[]) =>
+    keys.some(key => {
+      const item = value[key]
+      return Array.isArray(item) ? item.length > 0 : item != null && item !== ''
+    })
   const [tag, setTag] = useState('')
   const [folderText, setFolderText] = useState('')
   const [findingFolders, setFindingFolders] = useState(false)
+  const folderPicker = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!findingFolders) return
+    const dismissOutside = (event: Event) => {
+      if (event.target instanceof Node && !folderPicker.current?.contains(event.target)) setFindingFolders(false)
+    }
+    document.addEventListener('pointerdown', dismissOutside, true)
+    document.addEventListener('focusin', dismissOutside, true)
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside, true)
+      document.removeEventListener('focusin', dismissOutside, true)
+    }
+  }, [findingFolders])
   const [findingTags, setFindingTags] = useState(false)
   const selection = useSelection(draft)
   const folderChoices = useQuery({
@@ -106,7 +135,7 @@ export function FilterForm({
       }}
     >
       <div className="min-w-0 p-5">
-        <FilterSection title={t('browse:filterForm.orderAndGrouping')}>
+        <FilterSection title={t('browse:filterForm.orderAndGrouping')} active={has('sort', 'order', 'groupBy')}>
           <div className={twoColumns}>
             <Field label={t('browse:filterForm.sortBy')}>
               <Select
@@ -161,7 +190,10 @@ export function FilterForm({
             )}
           </p>
         </FilterSection>
-        <FilterSection title={t('browse:filterForm.media')}>
+        <FilterSection
+          title={t('browse:filterForm.media')}
+          active={has('mediaType', 'orientation', 'preference', 'availability', 'tagged')}
+        >
           <div className={twoColumns}>
             <Field label={t('browse:filterForm.mediaType')}>
               <Select
@@ -231,6 +263,7 @@ export function FilterForm({
         </FilterSection>
         <FilterSection
           title={t('browse:filterForm.locationAndName')}
+          active={has('libraryId', 'folderId', 'folders', 'fileId', 'q', 'path', 'startsWith', 'endsWith', 'extension')}
           summary={[draft.q, draft.fileId && selection.fileLabel, ...selection.folders.map(selection.folderLabel)]
             .filter(Boolean)
             .join(' · ')}
@@ -295,52 +328,54 @@ export function FilterForm({
               </QuietButton>
             )}
           </div>
-          <Field label={t('browse:filterForm.addFolder')}>
-            <Input
-              value={folderText}
-              maxLength={200}
-              autoComplete="off"
-              placeholder={t('browse:filterForm.findFolder')}
-              onFocus={() => setFindingFolders(true)}
-              onChange={event => {
-                setFolderText(event.target.value)
-                setFindingFolders(true)
-              }}
-              onKeyDown={event => {
-                if (event.key === 'Enter') event.preventDefault()
-              }}
-            />
-          </Field>
-          {findingFolders && (
-            <div className="max-h-48 overflow-y-auto overscroll-contain rounded-xl bg-surface">
-              {selection.folders.length >= 50 ? (
-                <p className="p-3 text-sm">{t('browse:filterForm.folderLimit')}</p>
-              ) : (
-                choices.map(item => (
-                  <button
-                    key={item.id}
-                    className="block min-h-11 w-full px-3 py-2 text-left text-sm hover:bg-canvas"
-                    type="button"
-                    onClick={() => {
-                      setDraft({
-                        ...draft,
-                        folderId: undefined,
-                        folders: atRoot ? [item.id] : [...selection.folders, item.id],
-                        recursive: draft.recursive ?? true,
-                      })
-                      setFolderText('')
-                    }}
-                  >
-                    <span className="block break-all">{item.label}</span>
-                    <span className="block break-all text-xs text-muted">{item.detail}</span>
-                  </button>
-                ))
-              )}
-              {!choices.length && !folderChoices.isFetching && (
-                <p className="p-3 text-sm text-muted">{t('browse:filterForm.noFolders')}</p>
-              )}
-            </div>
-          )}
+          <div ref={folderPicker} className="space-y-2">
+            <Field label={t('browse:filterForm.addFolder')}>
+              <Input
+                value={folderText}
+                maxLength={200}
+                autoComplete="off"
+                placeholder={t('browse:filterForm.findFolder')}
+                onFocus={() => setFindingFolders(true)}
+                onChange={event => {
+                  setFolderText(event.target.value)
+                  setFindingFolders(true)
+                }}
+                onKeyDown={event => {
+                  if (event.key === 'Enter') event.preventDefault()
+                }}
+              />
+            </Field>
+            {findingFolders && (
+              <div className="max-h-48 overflow-y-auto overscroll-contain rounded-xl bg-surface">
+                {selection.folders.length >= 50 ? (
+                  <p className="p-3 text-sm">{t('browse:filterForm.folderLimit')}</p>
+                ) : (
+                  choices.map(item => (
+                    <button
+                      key={item.id}
+                      className="block min-h-11 w-full px-3 py-2 text-left text-sm hover:bg-canvas"
+                      type="button"
+                      onClick={() => {
+                        setDraft({
+                          ...draft,
+                          folderId: undefined,
+                          folders: atRoot ? [item.id] : [...selection.folders, item.id],
+                          recursive: draft.recursive ?? true,
+                        })
+                        setFolderText('')
+                      }}
+                    >
+                      <span className="block break-all">{item.label}</span>
+                      <span className="block break-all text-xs text-muted">{item.detail}</span>
+                    </button>
+                  ))
+                )}
+                {!choices.length && !folderChoices.isFetching && (
+                  <p className="p-3 text-sm text-muted">{t('browse:filterForm.noFolders')}</p>
+                )}
+              </div>
+            )}
+          </div>
           <div className={twoColumns}>
             {text('path', t('browse:filterForm.pathContains'))}
             {text('startsWith', t('browse:filterForm.nameStartsWith'))}
@@ -372,7 +407,7 @@ export function FilterForm({
             </label>
           )}
         </FilterSection>
-        <FilterSection title={t('browse:filterForm.date')}>
+        <FilterSection title={t('browse:filterForm.date')} active={has('dateFrom', 'dateTo')}>
           <div className={twoColumns}>
             <Field label={t('browse:filterForm.fromUTC')}>
               <Input
@@ -390,7 +425,19 @@ export function FilterForm({
             </Field>
           </div>
         </FilterSection>
-        <FilterSection title={t('browse:filterForm.sizeAndDimensions')}>
+        <FilterSection
+          title={t('browse:filterForm.sizeAndDimensions')}
+          active={has(
+            'minSizeBytes',
+            'maxSizeBytes',
+            'minWidth',
+            'minHeight',
+            'width',
+            'height',
+            'minAspectRatio',
+            'maxAspectRatio',
+          )}
+        >
           <div className={`mt-4 ${twoColumns}`}>
             {number('minSizeBytes', t('browse:filterForm.minimumSizeBytes'))}
             {number('maxSizeBytes', t('browse:filterForm.maximumSizeBytes'))}
@@ -404,6 +451,7 @@ export function FilterForm({
         </FilterSection>
         <FilterSection
           title={t('browse:filterForm.tags')}
+          active={has('tag', 'tagMode')}
           summary={draft.tag?.join(draft.tagMode === 'any' ? t('browse:filterForm.or') : t('browse:filterForm.and'))}
         >
           <div className="flex flex-wrap gap-2" role="group" aria-label={t('browse:filterForm.matchTags')}>

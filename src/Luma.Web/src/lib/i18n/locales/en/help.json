@@ -139,7 +139,7 @@
     "filtersAndSorting": "Filters and sorting",
     "filters": "Filters",
     "headerRightOfSearchInGalleryAndFlick": "Header, right of search in Gallery and Flick",
-    "opensFiltersAndSortingToLimitResultsByFolder": "Open a heading to see its filters. Under Tags, pick names from the suggestions. Choose AND for files with every selected tag, or OR for files with at least one.",
+    "opensFiltersAndSortingToLimitResultsByFolder": "Sections with active filters open automatically. Tap any heading to expand or collapse it. Under Tags, pick names from the suggestions. Choose AND for files with every selected tag, or OR for files with at least one.",
     "editFilters": "Edit filters",
     "opensTheSameFiltersAndSortingSheet": "Choose which results to show and how to arrange them.",
     "hideFilters": "Hide filters",
