@@ -251,7 +251,7 @@
     "galleryViewerExpandedViewerMenu": "Gallery viewer → expanded Viewer menu",
     "confirmRecyclingOfTheDisplayedPhotoOrVideoOr": "Delete the current photo or video without leaving the viewer. You’ll move on to the next item, or back to the previous one if you’re at the end. Deleting the final item returns you to Gallery.\n\nFiles go to the recycle bin unless you choose permanent deletion. Enable file management and give the library write access first. The same Delete option is available in Flick’s three-dot menu, with task progress in Background jobs.",
     "mediaDetails": "Media details",
-    "likeAndDislikeTagsCoverChoicesMetadataImportAnd": "Find file information, manage tags or choose this image as a cover. Metadata import and export are here too.",
+    "likeAndDislikeTagsCoverChoicesMetadataImportAnd": "Look under Path to see the library, folders and file name. You can also manage tags or choose this image as a cover. Metadata import and export are here too.",
     "watchOnFlick": "Watch on Flick",
     "viewerMenuForVideosAndGIFs": "Viewer menu, for videos and GIFs",
     "continuesInFlickStartingAtThisItemWithThe": "Watch this item in Flick with the same folder and filters.",

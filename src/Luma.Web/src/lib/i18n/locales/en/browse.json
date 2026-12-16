@@ -249,6 +249,7 @@
     "close": "Close {{value1}}"
   },
   "mediaInformation": {
+    "path": "Path",
     "name": "Name",
     "modified": "Modified",
     "fileSize": "File size",

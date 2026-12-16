@@ -34,8 +34,10 @@ export function useSelection(value: Filters) {
     folders,
     folderLabel: (id: number) => items.find(item => item.kind === 'folder' && item.id === id)?.label ?? fallback,
     fileLabel: file?.label ?? fallback,
-    filePath: file?.detail
-      ? file.detail.slice(0, file.detail.lastIndexOf('/') + 1) + file.label
-      : (file?.label ?? fallback),
+    // Keep the library separator intact for files directly under the root.
+    filePath:
+      file?.detail && !file.detail.endsWith(file.label)
+        ? file.detail.slice(0, file.detail.lastIndexOf('/') + 1) + file.label
+        : (file?.detail ?? file?.label ?? fallback),
   }
 }
