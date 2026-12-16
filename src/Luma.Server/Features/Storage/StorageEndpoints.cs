@@ -11,7 +11,7 @@ public sealed record StorageEntry(long Id, long FolderId, string Name, string Ki
 {
     private StorageEntry() : this(0, 0, "", "", 0) { }
 }
-public sealed record StoragePage(long Total, bool Scanned, StorageEntry[] Items, bool More);
+public sealed record StoragePage(long Total, bool Scanned, StorageEntry[] Items, bool More, string FolderPath, long? ParentId);
 public static class StorageEndpoints
 {
     public static void MapStorage(this IEndpointRouteBuilder api)
@@ -23,7 +23,7 @@ public static class StorageEndpoints
     }
 
     internal static async Task<StoragePage> GetAsync(Database database, IndexingOptions options, long libraryId,
-        string kind, bool files, long? bytes, long? id, CancellationToken ct)
+        string kind, bool files, long? bytes, long? id, CancellationToken ct, long? folderId = null, bool direct = false)
     {
         if (!options.Libraries.Any(x => x.Id == libraryId)) throw ApiRequestException.Missing();
         if (kind is not ("all" or "image" or "video" or "other") || bytes.HasValue != id.HasValue)
@@ -32,11 +32,18 @@ public static class StorageEndpoints
         using var tx = db.BeginTransaction(deferred: true);
         var filter = kind == "all" ? "" : "AND t.Kind=@kind";
         var visible = $"NOT IN ({HiddenFolders.Descendants})";
-        var args = new { libraryId, kind, bytes, id };
+        var scope = await db.QuerySingleOrDefaultAsync<(long Id, string Path, long? Parent)>(new CommandDefinition($"""
+            SELECT Id,RelativePath,ParentId FROM Folders WHERE LibraryId=@libraryId AND Id {visible}
+            AND {(folderId.HasValue ? "Id=@folderId" : "PathKey=''")}
+            """, new { libraryId, folderId }, tx, cancellationToken: ct));
+        if (scope.Id == 0 && folderId.HasValue) throw ApiRequestException.Missing();
+        var restriction = direct && files ? "AND x.FolderId=@rootId" : scope.Parent.HasValue
+            ? "AND x.FolderId IN (SELECT DescendantId FROM FolderAncestry WHERE AncestorId=@rootId)" : "";
+        var args = new { libraryId, kind, bytes, id, rootId = scope.Id };
         var summary = await db.QuerySingleAsync<(long Total, long Scanned)>(new CommandDefinition($"""
             SELECT COALESCE(SUM(t.Bytes),0),(SELECT StorageScanned FROM Libraries WHERE Id=@libraryId)
             FROM Folders f JOIN StorageTotals t ON f.Id=t.FolderId
-            WHERE f.LibraryId=@libraryId AND f.Id {visible} {filter}
+            WHERE f.LibraryId=@libraryId AND f.Id {visible} {filter} {restriction.Replace("x.FolderId", "t.FolderId")}
             """, args, tx, cancellationToken: ct));
         // A negative ID distinguishes unsupported files from Gallery IDs without changing their identity.
         string Files(bool other)
@@ -49,7 +56,7 @@ public static class StorageEndpoints
                   SELECT {key} Id,x.FolderId,CASE WHEN f.RelativePath='' THEN x.FileName ELSE f.RelativePath||'/'||x.FileName END Name,
                   {(other ? "'other'" : "x.MediaType")} Kind,x.SizeBytes Bytes
                   FROM {(other ? "StorageOthers" : "Media")} x JOIN Folders f ON f.Id=x.FolderId
-                  WHERE x.LibraryId=@libraryId {where} {cursor} AND x.FolderId {visible}
+                  WHERE x.LibraryId=@libraryId {restriction} {where} {cursor} AND x.FolderId {visible}
                   ORDER BY x.SizeBytes DESC,x.Id {(other ? "ASC" : "DESC")} LIMIT 26)
                 """;
         }
@@ -61,17 +68,17 @@ public static class StorageEndpoints
         }) : $"""
             SELECT * FROM (
               SELECT f.Id,f.Id FolderId,f.RelativePath Name,
-                CASE WHEN f.ParentId IS NULL THEN 'root' WHEN SUM(CASE WHEN t.Kind!='other' THEN t.Bytes ELSE 0 END)>0 THEN 'folder' ELSE 'unsupported' END Kind,
+                CASE WHEN f.Id=@rootId THEN 'root' WHEN SUM(CASE WHEN t.Kind!='other' THEN t.Bytes ELSE 0 END)>0 THEN 'folder' ELSE 'unsupported' END Kind,
                 SUM(t.Bytes) Bytes
               FROM Folders root JOIN Folders f ON f.ParentId=root.Id OR f.Id=root.Id
               JOIN FolderAncestry a ON a.AncestorId=f.Id AND (f.Id!=root.Id OR a.DescendantId=root.Id)
               JOIN StorageTotals t ON t.FolderId=a.DescendantId
-              WHERE root.LibraryId=@libraryId AND root.ParentId IS NULL AND t.FolderId {visible} {filter}
+              WHERE root.LibraryId=@libraryId AND root.Id=@rootId AND t.FolderId {visible} {filter}
               GROUP BY f.Id HAVING SUM(t.Bytes)>0)
             WHERE @bytes IS NULL OR (Bytes,Id)<(@bytes,@id)
             """;
         var rows = (await db.QueryAsync<StorageEntry>(new CommandDefinition(
             sql + " ORDER BY Bytes DESC,Id DESC LIMIT 26", args, tx, cancellationToken: ct))).ToArray();
-        return new(summary.Total, summary.Scanned != 0, rows.Take(25).ToArray(), rows.Length > 25);
+        return new(summary.Total, summary.Scanned != 0, rows.Take(25).ToArray(), rows.Length > 25, scope.Path ?? "", scope.Parent);
     }
 }

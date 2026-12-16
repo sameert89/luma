@@ -2010,6 +2010,9 @@ export interface components {
             scanned: boolean;
             items: components["schemas"]["StorageEntry"][];
             more: boolean;
+            folderPath: string;
+            /** Format: int64 */
+            parentId: number | null;
         };
         TagGroupPage: {
             items: components["schemas"]["TagSummary"][];
@@ -3574,6 +3577,8 @@ export interface operations {
                 files: boolean;
                 bytes?: number;
                 id?: number;
+                folderId?: number;
+                direct?: boolean;
             };
             header?: never;
             path?: never;

@@ -97,4 +97,36 @@ public sealed class StorageTests
         Assert.Equal(35, first.Items.Concat(next.Items).DistinctBy(x => x.Id).Count());
         Assert.Equal(350, next.Total);
     }
+
+    [Fact]
+    public async Task Drill_down_and_folder_size_sort_share_visible_recursive_totals()
+    {
+        await using var f = await PipelineFixture.CreateAsync();
+        foreach (var name in new[] { "A/deep", "A/private", "B", "C" })
+            Directory.CreateDirectory(Path.Combine(f.Root.Path, name));
+        foreach (var (path, size) in new[] { ("A/deep/video.mp4", 20), ("A/note.txt", 4), ("A/private/hidden.jpg", 400), ("B/b.jpg", 3), ("C/c.jpg", 30) })
+            await File.WriteAllBytesAsync(Path.Combine(f.Root.Path, path), new byte[size]);
+        await f.ScanAsync();
+        await using var db = await f.Database.OpenAsync(default);
+        await db.ExecuteAsync("UPDATE Folders SET Hidden=1 WHERE RelativePath='A/private'");
+        var signer = new Luma.Server.Features.Media.CursorSigner(f.Database);
+        await signer.InitializeAsync(default);
+        var browser = new Luma.Server.Features.Libraries.LibraryBrowser(f.Database, signer);
+        var first = await browser.FoldersAsync(1, null, 2, null, default, "size", "desc");
+        Assert.Equal(["C", "A"], first.Items.Select(x => x.Name));
+        var next = await browser.FoldersAsync(1, null, 2, first.NextCursor, default, "size", "desc");
+        Assert.Equal("B", Assert.Single(next.Items).Name);
+        var previous = await browser.FoldersAsync(1, null, 2, next.PreviousCursor, default, "size", "desc");
+        Assert.Equal(["C", "A"], previous.Items.Select(x => x.Name));
+        Assert.Equal(["B", "A", "C"], (await browser.FoldersAsync(1, null, 3, null, default, "size", "asc")).Items.Select(x => x.Name));
+        var folder = first.Items[1].Id;
+        Task<StoragePage> Page(bool files, bool direct = false) =>
+            StorageEndpoints.GetAsync(f.Database, f.Options, 1, "all", files, null, null, default, folder, direct);
+        var inside = await Page(false);
+        Assert.Equal("A", inside.FolderPath);
+        Assert.Equal(24, inside.Total);
+        Assert.Equal([20L, 4L], inside.Items.Select(x => x.Bytes));
+        Assert.Equal(["A/deep/video.mp4", "A/note.txt"], (await Page(true)).Items.Select(x => x.Name));
+        Assert.Equal(4, (await Page(true, true)).Total);
+    }
 }

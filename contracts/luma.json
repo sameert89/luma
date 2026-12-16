@@ -2724,6 +2724,22 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "folderId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "direct",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
@@ -6350,7 +6366,9 @@
           "total",
           "scanned",
           "items",
-          "more"
+          "more",
+          "folderPath",
+          "parentId"
         ],
         "type": "object",
         "properties": {
@@ -6369,6 +6387,14 @@
           },
           "more": {
             "type": "boolean"
+          },
+          "folderPath": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
           }
         }
       },

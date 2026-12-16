@@ -45,7 +45,7 @@ public sealed class LibraryBrowser(Database database, CursorSigner cursors, ILog
     public async Task<FolderPage> FoldersAsync(long? libraryId, long? parentId, int? limit, string? cursor, CancellationToken ct, string? sort = null, string? sortOrder = null)
     {
         sort ??= "id"; sortOrder ??= "asc";
-        if (sort is not ("id" or "name" or "modified") || sortOrder is not ("asc" or "desc")) throw ApiRequestException.Invalid();
+        if (sort is not ("id" or "name" or "modified" or "size") || sortOrder is not ("asc" or "desc")) throw ApiRequestException.Invalid();
         if (limit is < 1 or > 200 || libraryId <= 0 || parentId <= 0 || (libraryId is null && parentId is null)) throw ApiRequestException.Invalid();
         var watch = Stopwatch.StartNew();
         var stage = "opening database";
@@ -76,18 +76,30 @@ public sealed class LibraryBrowser(Database database, CursorSigner cursors, ILog
             var seek = position is null ? "" : sort switch
             {
                 "name" => $"AND (f.SortKey,f.Id) {compare} (@key,@after)",
+                "size" => $"AND (f.TotalBytes,f.Id) {compare} (@ticks,@after)",
                 "modified" => $"AND (f.ModifiedTicks,f.Id) {compare} (@ticks,@after)",
                 _ => $"AND f.Id {compare} @after"
             };
-            var ordering = sort switch { "name" => $"f.SortKey {order},f.Id {order}", "modified" => $"f.ModifiedTicks {order},f.Id {order}", _ => $"f.Id {order}" };
+            var ordering = sort switch { "size" => $"f.TotalBytes {order},f.Id {order}", "name" => $"f.SortKey {order},f.Id {order}", "modified" => $"f.ModifiedTicks {order},f.Id {order}", _ => $"f.Id {order}" };
             string Encode(FolderRow row, bool backward) => sort switch
             {
                 "name" => cursors.Encode(scope, [row.SortKey], row.Id, backward),
+                "size" => cursors.Encode(scope, row.TotalBytes, row.Id, backward),
                 "modified" => cursors.Encode(scope, row.ModifiedTicks, row.Id, backward),
                 _ => cursors.Encode(scope, 0, row.Id, backward)
             };
+            // Compute each sibling's visible subtree once, before fetching covers for the requested page.
+            var sizes = sort == "size" ? $"""
+                WITH ranked AS MATERIALIZED (
+                    SELECT child.*,COALESCE(SUM(t.Bytes),0) TotalBytes
+                    FROM Folders child JOIN FolderAncestry a ON a.AncestorId=child.Id
+                    LEFT JOIN StorageTotals t ON t.FolderId=a.DescendantId AND t.FolderId NOT IN ({HiddenFolders.Descendants})
+                    WHERE child.ParentId=@id GROUP BY child.Id
+                )
+                """ : "";
             stage = "listing folders and covers";
             var rows = (await db.QueryAsync<FolderRow>(new CommandDefinition($"""
+                {sizes}
                 SELECT f.*,f.CoverMediaId IS NOT NULL CoverOverride,
                 COALESCE((SELECT json_array({CoverJson})
                  FROM Media m JOIN CacheEntries c ON c.MediaId=m.Id AND c.SourceRevision=m.SourceRevision
@@ -104,7 +116,7 @@ public sealed class LibraryBrowser(Database database, CursorSigner cursors, ILog
                  CROSS JOIN CacheEntries c ON c.MediaId=m.Id AND c.SourceRevision=m.SourceRevision
                  WHERE c.Variant='thumbnail' AND c.State='ready' AND c.EncoderVersion=@encoder
                  ORDER BY m.ModifiedTicks DESC,m.Id DESC LIMIT {CoverCandidates}))) CoverJson
-                FROM Folders f WHERE ParentId=@id AND Hidden=0 AND Recycled=0 AND Missing=0 AND f.Id NOT IN ({HiddenFolders.Descendants}) {seek} ORDER BY {ordering} LIMIT @limit
+                FROM {(sort == "size" ? "ranked" : "Folders")} f WHERE ParentId=@id AND Hidden=0 AND Recycled=0 AND Missing=0 AND f.Id NOT IN ({HiddenFolders.Descendants}) {seek} ORDER BY {ordering} LIMIT @limit
                 """, new { id = current.Id, after = position?.Id, key = position?.Tuple?[0], ticks = position?.Ticks, limit = (limit ?? 100) + 1, encoder = IndexingOptions.EncoderVersion }, cancellationToken: ct))).ToList();
             listingMs = watch.ElapsedMilliseconds - openedMs - currentMs;
             var more = rows.Count > (limit ?? 100); if (more) rows.RemoveAt(rows.Count - 1); if (backwards) rows.Reverse();
@@ -174,7 +186,7 @@ public sealed class LibraryBrowser(Database database, CursorSigner cursors, ILog
     private const string CoverJson = "json_object('url','/api/media/' || m.Id || '/cache/' || m.SourceRevision || '/thumbnail?v=' || c.EncoderVersion,'width',c.Width,'height',c.Height)";
     private static readonly System.Text.Json.JsonSerializerOptions CoverJsonOptions = new(System.Text.Json.JsonSerializerDefaults.Web);
     private static IReadOnlyList<CoverImage> CoverImages(string? json) => json is null ? [] : System.Text.Json.JsonSerializer.Deserialize<CoverImage[]>(json, CoverJsonOptions) ?? [];
-    private sealed class FolderRow { public long Id { get; set; } public long LibraryId { get; set; } public long? ParentId { get; set; } public string RelativePath { get; set; } = ""; public string SortKey { get; set; } = ""; public long ModifiedTicks { get; set; } public string LibraryName { get; set; } = ""; public bool CoverOverride { get; set; } public string? CoverJson { get; set; } }
+    private sealed class FolderRow { public long Id { get; set; } public long LibraryId { get; set; } public long? ParentId { get; set; } public string RelativePath { get; set; } = ""; public string SortKey { get; set; } = ""; public long TotalBytes { get; set; } public long ModifiedTicks { get; set; } public string LibraryName { get; set; } = ""; public bool CoverOverride { get; set; } public string? CoverJson { get; set; } }
     private sealed record FolderParent(long? ParentId);
     private sealed class LibraryRow { public long Id { get; set; } public string Name { get; set; } = ""; public string Availability { get; set; } = ""; public string MetadataMode { get; set; } = "embedded"; public long? RootFolderId { get; set; } public bool CoverOverride { get; set; } public string? CoverJson { get; set; } }
 }
