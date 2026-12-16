@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "2.1.0-beta.1",
+      "date": "2026-12-16",
+      "headline": "Find what’s taking up space",
+      "changes": [
+        "Open Storage in Gallery to see your largest folders. Choose a folder to look inside, or switch to Files to see its largest files, including those in subfolders.",
+        "Scan your library for duplicate photos and videos. Choose which copy to keep and review the rest before moving them to the recycle bin.",
+        "Show in folder keeps the file name and size above the grid. The highlight stays with the thumbnail when you scroll away and back.",
+        "Sorting folders by size now counts the files in their subfolders.",
+        "Flick shows the current folder, date or media type as you swipe through groups. Search also respects your choice of photos, videos or GIFs."
+      ]
+    },
+    {
       "version": "2.0.0-beta.15",
       "date": "2026-10-30",
       "headline": "Panels browsing and viewer fixes",

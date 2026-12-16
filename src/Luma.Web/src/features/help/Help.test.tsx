@@ -14,6 +14,7 @@ describe('Help guide', () => {
     const index = screen.getByRole('navigation', { name: 'Help sections' })
     for (const title of [
       'Libraries, folders and gallery',
+      'Storage',
       'Search, tags and Collections',
       'Photo and video viewer',
       'Flick',
@@ -31,6 +32,8 @@ describe('Help guide', () => {
 
   it('explains the distinctions users most often confuse', () => {
     render(<Help onBack={() => {}} />)
+    expect(section('Storage')).toHaveTextContent('Scan library checks the whole library')
+    expect(section('Storage')).toHaveTextContent('Back to Storage returns to your place')
     const libraries = section('Libraries, folders and gallery')
     expect(libraries).toHaveTextContent('Date sorts use the folder’s last-change date')
     expect(libraries).toHaveTextContent('Pull down inside a folder to check its files')
@@ -45,9 +48,7 @@ describe('Help guide', () => {
     expect(section('Settings')).toHaveTextContent('Videos aren’t included')
     expect(section('Photo and video viewer')).toHaveTextContent('Captions use plain text, without custom fonts')
     expect(section('Photo and video viewer')).toHaveTextContent('Turn on CC and pick a track')
-    expect(section('Luma 2.0 applications and files')).toHaveTextContent(
-      'each app remembers its own search and filters',
-    )
+    expect(section('Apps and file management')).toHaveTextContent('each app remembers its own search and filters')
     expect(screen.queryByText(/Install Luma/)).not.toBeInTheDocument()
   })
 

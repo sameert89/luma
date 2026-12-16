@@ -106,7 +106,7 @@ public sealed class FolderMetadataTests
         long[] modified = [3, 6, 4, 5, 2];
         Assert.Equal(direction == "asc" ? name : [.. name.Reverse()], await AllAsync("name"));
         Assert.Equal(direction == "asc" ? modified : [.. modified.Reverse()], await AllAsync("modified"));
-        await Assert.ThrowsAsync<Luma.Server.Http.ApiRequestException>(() => browser.FoldersAsync(1, null, 2, null, default, "size", direction));
+        await Assert.ThrowsAsync<Luma.Server.Http.ApiRequestException>(() => browser.FoldersAsync(1, null, 2, null, default, "unsupported", direction));
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public sealed class FolderMetadataTests
     }
 
     [Fact]
-    public async Task The_folders_endpoint_accepts_the_modified_sort()
+    public async Task The_folders_endpoint_accepts_modified_and_size_sorts()
     {
         await using var f = await PipelineFixture.CreateAsync();
         await f.ScanAsync();
@@ -166,6 +166,7 @@ public sealed class FolderMetadataTests
             .UseSetting("Luma:Indexing:Libraries:0:Id", "1").UseSetting("Luma:Indexing:Libraries:0:Name", "Test").UseSetting("Luma:Indexing:Libraries:0:Path", f.Root.Path));
         using var client = host.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/folders?libraryId=1&sort=modified&order=desc")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/folders?libraryId=1&sort=size")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/folders?libraryId=1&sort=size")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/folders?libraryId=1&sort=unsupported")).StatusCode);
     }
 }

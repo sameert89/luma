@@ -274,8 +274,8 @@ for environment defaults, precedence and comic locations.
 
 ## Storage analyser
 
-Open Gallery → Storage and choose a library. Run a full library scan after upgrading to include unsupported files under Others. Switch between Folders and Files, filter by kind, or expand the ranking below the chart. The file chart labels up to eight files of at least 100 MB. The ranking includes smaller files too.
+Open Gallery → Storage and choose a library. Run a full library scan after upgrading to include unsupported files under Others. Select a folder to analyse its contents. Files includes nested files. Select Files here to see only the files directly in that folder. Up one folder returns to the parent. The file chart labels up to eight files of at least 100 MB. The ranking includes smaller files too.
 
 Select an image or video to open it. Use its actions menu to show it in its folder, recycle it or permanently delete it. Folder navigation is in the same menu. Back returns to the ranking. Unsupported files are listed for information only.
 
-Under Duplicates, choose Scan library to check images and videos for identical content. Keep the Storage page open while scanning. Completed hashes are saved if interrupted. Expand a group, choose the copy to keep, select extras and review before cleanup. One page shows up to ten groups and the first 100 copies per group. Removal requires file management and a writable library. Reported sizes are logical file sizes. Hard links and recycled files can reduce actual space recovered.
+Under Duplicates, choose Scan library to check images and videos throughout the selected library for identical content. Keep the Storage page open while scanning. Completed hashes are saved if interrupted. Expand a group, choose the copy to keep, select extras and review before cleanup. One page shows up to ten groups and the first 100 copies per group. Removal requires file management and a writable library. Reported sizes are logical file sizes. Hard links and recycled files can reduce actual space recovered.

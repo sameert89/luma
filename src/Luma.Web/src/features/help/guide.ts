@@ -1,6 +1,8 @@
 import { t } from '../../lib/i18n'
 import {
   ArrowDown,
+  ChartPie,
+  Copy,
   Bookmark,
   Captions,
   Check,
@@ -428,6 +430,54 @@ export const guideSections: GuideSection[] = [
       t('help:guide.refreshCollectionOnlyReloadsWhatLumaHasAlreadyIndexed'),
       t('help:guide.hidingTheActiveFilterRowOnlyHidesItUse'),
     ],
+  },
+  {
+    id: 'storage',
+    title: t('help:guide.storageTitle'),
+    summary: t('help:guide.storageSummary'),
+    groups: [
+      {
+        title: t('help:guide.storageBrowse'),
+        entries: [
+          {
+            icons: [ChartPie],
+            name: t('app:storage.title'),
+            where: t('help:guide.storageWhere'),
+            what: t('help:guide.storageChart'),
+          },
+          {
+            label: t('app:app.folders'),
+            name: t('app:storage.largestFolders'),
+            where: t('help:guide.storageWhere'),
+            what: t('help:guide.storageDrill'),
+          },
+          {
+            label: '•••',
+            name: t('app:storage.locate'),
+            where: t('help:guide.storageList'),
+            what: t('help:guide.storageLocate'),
+          },
+        ],
+      },
+      {
+        title: t('app:storage.duplicates'),
+        entries: [
+          {
+            icons: [Copy],
+            name: t('app:storage.scan'),
+            where: t('help:guide.storageDuplicateWhere'),
+            what: t('help:guide.storageScan'),
+          },
+          {
+            label: t('app:storage.keep'),
+            name: t('app:storage.review'),
+            where: t('help:guide.storageDuplicateWhere'),
+            what: t('help:guide.storageClean'),
+          },
+        ],
+      },
+    ],
+    notes: [t('help:guide.storageSpace')],
   },
   {
     id: 'search',
