@@ -310,6 +310,32 @@ public sealed class BrowsingTests
     }
 
     [Fact]
+    public async Task Empty_root_pages_keep_cursor_validation_seed_and_recursive_and_missing_results()
+    {
+        await using var f = await PipelineFixture.CreateAsync();
+        await SeedAsync(f, 4);
+        await using var db = await f.Database.OpenAsync(default);
+        var child = await CreateCoverFolderAsync(db, 1, "child", 1);
+        await db.ExecuteAsync("""
+            UPDATE Media SET FolderId=@child WHERE Id>1;
+            UPDATE Media SET Availability='missing' WHERE Id=1;
+            DELETE FROM sqlite_stat1 WHERE tbl='Media';
+            ANALYZE sqlite_schema;
+            """, new { child });
+        var browser = await BrowserAsync(f);
+        var query = new MediaQuery { LibraryId = 1, FolderId = 1, Sort = "shuffle", Seed = "keep" }.Normalize();
+        var page = await browser.ListAsync(query, default);
+        Assert.Empty(page.Items);
+        Assert.Equal("keep", page.Seed);
+        Assert.Null(page.NextCursor);
+        Assert.Null(page.PreviousCursor);
+        await Assert.ThrowsAsync<ApiRequestException>(() => browser.ListAsync(query with { Cursor = "bad" }, default));
+        Assert.Equal(3, (await browser.ListAsync(query with { Recursive = true }, default)).Items.Count);
+        Assert.Equal(1, Assert.Single((await browser.ListAsync(query with { Availability = "missing" }, default)).Items).Id);
+        Assert.Equal(1, Assert.Single((await browser.ListAsync(query with { Availability = "all" }, default)).Items).Id);
+    }
+
+    [Fact]
     public async Task Recursive_folder_queries_and_neighbors_keep_the_same_filter()
     {
         await using var f = await PipelineFixture.CreateAsync(); await SeedAsync(f, 10);

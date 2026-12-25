@@ -118,8 +118,8 @@ public sealed class LibraryBrowser(Database database, CursorSigner cursors, ILog
         finally
         {
             if (watch.ElapsedMilliseconds >= 500)
-                logger?.LogWarning("Folder listing stage {Stage} after {TotalMs} ms (open {OpenMs} ms, current {CurrentMs} ms, covers {CoversMs} ms; library {LibraryId}, parent {ParentId}, limit {Limit}, sort {Sort}, canceled {Canceled})",
-                    stage, watch.ElapsedMilliseconds, openedMs, currentMs, listingMs, libraryId, parentId, limit, sort, ct.IsCancellationRequested);
+                logger?.LogWarning("Folder listing stage {Stage} after {TotalMs} ms (open {OpenMs} ms, current {CurrentMs} ms, listing {ListingMs} ms, covers included {IncludesCovers}; library {LibraryId}, parent {ParentId}, limit {Limit}, sort {Sort}, canceled {Canceled})",
+                    stage, watch.ElapsedMilliseconds, openedMs, currentMs, listingMs, covers, libraryId, parentId, limit, sort, ct.IsCancellationRequested);
         }
     }
     public async Task SetCoverAsync(long folder, long? mediaId, CancellationToken ct)
