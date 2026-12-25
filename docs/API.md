@@ -171,6 +171,8 @@ Use `foldersOnly=true` for the folder picker. It accepts an empty search, respec
 
 Every mutating API request is an interactive write. Background workers (indexing, preview publishing, metadata jobs, presence checks) keep each write transaction short, do file and metadata work outside it, and defer their next transaction while an interactive write is waiting. An interactive write that still finds the database locked is retried with short bounded backoff (50/150/400 ms) before the 503 `database_busy` problem is returned; the web client retries that response twice more before showing an error.
 
+`GET /api/folders` includes covers by default. Pass `covers=false` to skip thumbnail selection while retaining the same folder IDs, visibility, manual cover flags, order and cursors. Gallery uses this for navigation and loads covers separately.
+
 Folder sorting: `GET /api/folders` accepts optional `sort=id|name` and `order=asc|desc`.
 Omitting both retains the existing ID-ascending API contract. `sort=modified` (migration 0018) orders by the directory's own modified time, which scans record from the traversal that already lists each directory (no extra file access). Folders not yet rescanned carry the newest direct file's time instead, and 0 when that is unknown. Name sorting now uses a stored natural sort key (`SortKey`: case and accent insensitive, digit runs by value) on `IX_Folders_Parent_Sort`; modified sorting uses `IX_Folders_Parent_Modified`. Name cursors issued before migration 0018 are rejected with `invalid_cursor`. The UI requests `modified` for the date sorts (modified, captured) and `name` for every other media sort. Name sorting uses SQLite
 NOCASE over sibling paths with an ID tie-breaker and an indexed composite cursor; no

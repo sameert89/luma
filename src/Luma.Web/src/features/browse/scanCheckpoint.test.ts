@@ -40,3 +40,11 @@ it('tells two scans apart', () => {
   expect(scanCheckpoint(scan({ id: 1 }))).not.toBe(scanCheckpoint(scan({ id: 2 })))
   expect(scanCheckpoint(undefined)).toBeNull()
 })
+
+it('batches thumbnail work after discovery and refreshes when the last worker finishes', () => {
+  const preparing = scan({ state: 'completed', ready: 10, pending: 2 })
+  const last = scan({ state: 'completed', ready: 11, processing: 1 })
+  expect(scanCheckpoint(preparing)).toBe(scanCheckpoint(last))
+  // Even if the last item fails, there must still be a final refresh.
+  expect(scanCheckpoint(last)).not.toBe(scanCheckpoint(scan({ state: 'completed', ready: 11, failed: 1 })))
+})

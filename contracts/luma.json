@@ -1535,6 +1535,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "covers",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

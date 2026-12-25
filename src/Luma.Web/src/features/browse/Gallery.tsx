@@ -242,19 +242,12 @@ export function Gallery({
     })
     return () => cancelAnimationFrame(frame)
   }, [revealMediaId, revealFound, gridRows, leadingHeight, rowHeight, scrollerRef, onScrollPosition, onRevealComplete])
-  // One indicator at a time. Checking the folder is the most specific thing that can be
-  // happening; otherwise the collection's first load speaks for an empty screen. A background
-  // refetch says nothing at all: its spinner used to flash over the grid every few seconds.
-  const folderIndexing = indexing.waiting
-  const firstLoad = !items.length && !folderIndexing && (query.isPending || scopePending)
-  const nothingToShow =
-    query.isSuccess &&
-    !items.length &&
-    !folderIndexing &&
-    !firstLoad &&
-    !indexing.error &&
-    !scopeError &&
-    !leadingContent
+  // A folder check can return 204 without ever starting a scan. Once the user can
+  // browse, background checks and preview progress belong in Background jobs.
+  const empty = !leadingContent && !items.length
+  const folderIndexing = empty && indexing.waiting
+  const firstLoad = empty && !folderIndexing && (query.isPending || scopePending || indexing.checking)
+  const nothingToShow = query.isSuccess && empty && !folderIndexing && !firstLoad && !indexing.error && !scopeError
   return (
     <div
       ref={scrollerRef}
