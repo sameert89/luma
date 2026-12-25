@@ -103,7 +103,11 @@ test('folder ranking drills into Storage and limits Files to the selected subtre
 })
 
 test('Flick crosses folder boundaries and shows the group when resuming a feed', async ({ page }) => {
-  await page.goto('/flick?view=reels&libraryId=1&groupBy=folder&sort=name&order=asc&media=1499')
+  // The player fixtures move some of the last seeded files into Trips.
+  const root = await page.request.get('/api/media?libraryId=1&folderId=1&sort=name&order=desc&limit=1')
+  expect(root.ok()).toBe(true)
+  const last = (await root.json()).items[0].id
+  await page.goto(`/flick?view=reels&libraryId=1&groupBy=folder&sort=name&order=asc&media=${last}`)
   const region = page.getByRole('region', { name: 'Flick', exact: true })
   await expect(region.getByText('Sample library', { exact: true })).toBeVisible()
   await region.getByRole('button', { name: 'Flick menu' }).click()

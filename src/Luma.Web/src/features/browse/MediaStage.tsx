@@ -138,6 +138,7 @@ export function MediaStage({
   const tapTimer = useRef(0)
   const lastTap = useRef(0)
   const centreTaps = useRef(0)
+  const desktopCentreClick = useRef(false)
   // A double-tap like is sent once a third tap can no longer turn it into a dislike.
   const pendingLike = useRef<{ timer: number; commit: () => void } | null>(null)
   const holdTimer = useRef(0)
@@ -375,16 +376,25 @@ export function MediaStage({
     // the centre likes on a double tap and dislikes on a triple tap.
     const x = (event.clientX - bounds.left) / bounds.width
     const side = !isVideo ? 0 : x < 1 / 3 ? -1 : x > 2 / 3 ? 1 : 0
+    const desktopClick =
+      isVideo &&
+      !reels &&
+      !side &&
+      event.pointerType === 'mouse' &&
+      event.button === 0 &&
+      window.matchMedia?.('(min-width: 640px) and (hover: hover) and (pointer: fine)').matches
     const now = Date.now()
     if (now - lastTap.current < doubleTapMs) {
       window.clearTimeout(tapTimer.current)
       if (side) {
+        desktopCentreClick.current = false
         skipBy(side * skipSeconds)
         lastTap.current = now
         return
       }
       centreTaps.current += 1
       if (!reels) {
+        if (desktopClick && desktopCentreClick.current) void fullscreen()
         lastTap.current = 0
         return
       }
@@ -412,6 +422,7 @@ export function MediaStage({
       return
     }
     lastTap.current = now
+    desktopCentreClick.current = !!desktopClick
     centreTaps.current = side ? 0 : 1
     // Hold the single-tap action until a second tap can no longer arrive, so liking or
     // skipping never pauses playback on its way through. When fullscreen controls were

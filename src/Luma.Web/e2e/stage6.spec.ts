@@ -328,6 +328,37 @@ test('Flick follows a held touch between clips and reverses before release', asy
   expect(await reels.locator('video').count()).toBeLessThanOrEqual(3)
 })
 
+test('a quick centre double click toggles Gallery video fullscreen only on desktop', async ({ page }, testInfo) => {
+  await page.goto('/?q=stage6-video')
+  await page.getByTestId('media-cell').first().click()
+  const video = page.getByRole('dialog').locator('video')
+  await video.evaluate(async player => {
+    player.loop = true
+    await player.play()
+  })
+  const fullscreen = () => page.evaluate(() => !!document.fullscreenElement)
+  const centre = async () => {
+    const box = (await video.boundingBox())!
+    return [box.x + box.width / 2, box.y + box.height / 2] as const
+  }
+  if (testInfo.project.name === 'mobile') {
+    const point = await centre()
+    await page.touchscreen.tap(...point)
+    await page.touchscreen.tap(...point)
+    await page.waitForTimeout(350)
+    expect(await fullscreen()).toBe(false)
+  } else {
+    await page.mouse.dblclick(...(await centre()))
+    await expect.poll(fullscreen).toBe(true)
+    await page.waitForTimeout(350)
+    await expect(video).toHaveJSProperty('paused', false)
+    await page.mouse.dblclick(...(await centre()))
+    await expect.poll(fullscreen).toBe(false)
+    await page.waitForTimeout(350)
+  }
+  await expect(video).toHaveJSProperty('paused', false)
+})
+
 test('fullscreen controls cover the bottom edge and fade after pointer activation without pausing', async ({
   page,
 }) => {

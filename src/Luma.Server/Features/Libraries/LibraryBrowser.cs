@@ -42,7 +42,7 @@ public sealed class LibraryBrowser(Database database, CursorSigner cursors, ILog
             """, new { encoder = IndexingOptions.EncoderVersion }, cancellationToken: ct));
         return rows.Select(x => { var images = CoverImages(x.CoverJson); return new LibrarySummary(x.Id, x.Name, x.Availability, x.RootFolderId, images.FirstOrDefault()?.Url, x.CoverOverride, images, x.MetadataMode); }).ToArray();
     }
-    public async Task<FolderPage> FoldersAsync(long? libraryId, long? parentId, int? limit, string? cursor, CancellationToken ct, string? sort = null, string? sortOrder = null)
+    public async Task<FolderPage> FoldersAsync(long? libraryId, long? parentId, int? limit, string? cursor, CancellationToken ct, string? sort = null, string? sortOrder = null, bool covers = true)
     {
         sort ??= "id"; sortOrder ??= "asc";
         if (sort is not ("id" or "name" or "modified" or "size") || sortOrder is not ("asc" or "desc")) throw ApiRequestException.Invalid();
@@ -55,6 +55,7 @@ public sealed class LibraryBrowser(Database database, CursorSigner cursors, ILog
         try
         {
             await using var db = await database.OpenAsync(ct);
+            using var interrupt = ct.Register(() => SQLitePCL.raw.sqlite3_interrupt(db.Handle));
             openedMs = watch.ElapsedMilliseconds;
             stage = "finding current folder";
             var current = await db.QuerySingleOrDefaultAsync<FolderRow>(new CommandDefinition("""
@@ -97,25 +98,10 @@ public sealed class LibraryBrowser(Database database, CursorSigner cursors, ILog
                     WHERE child.ParentId=@id GROUP BY child.Id
                 )
                 """ : "";
-            stage = "listing folders and covers";
+            stage = covers ? "listing folders and covers" : "listing folders";
             var rows = (await db.QueryAsync<FolderRow>(new CommandDefinition($"""
                 {sizes}
-                SELECT f.*,f.CoverMediaId IS NOT NULL CoverOverride,
-                COALESCE((SELECT json_array({CoverJson})
-                 FROM Media m JOIN CacheEntries c ON c.MediaId=m.Id AND c.SourceRevision=m.SourceRevision
-                 WHERE m.Id=f.CoverMediaId AND m.LibraryId=f.LibraryId AND m.Availability='present' AND m.FolderId NOT IN ({HiddenFolders.Descendants}) AND c.Variant='thumbnail' AND c.State='ready' AND c.EncoderVersion=@encoder
-                   AND EXISTS(SELECT 1 FROM FolderAncestry WHERE AncestorId=f.Id AND DescendantId=m.FolderId)),
-                (SELECT json_group_array(json(Cover)) FROM (SELECT {CoverJson} Cover
-                 FROM (SELECT m.Id,m.SourceRevision,m.ModifiedTicks FROM FolderAncestry a
-                       CROSS JOIN Media m ON m.Id IN (
-                         SELECT candidate.Id FROM Media candidate INDEXED BY IX_Media_ReadyFolderCover
-                         WHERE candidate.FolderId=a.DescendantId AND candidate.Availability='present' AND candidate.ProcessingStatus='ready'
-                         ORDER BY candidate.ModifiedTicks DESC,candidate.Id DESC LIMIT {CoverWindow})
-                       WHERE a.AncestorId=f.Id AND m.FolderId NOT IN ({HiddenFolders.Descendants})
-                       ORDER BY m.ModifiedTicks DESC,m.Id DESC LIMIT {CoverWindow}) m
-                 CROSS JOIN CacheEntries c ON c.MediaId=m.Id AND c.SourceRevision=m.SourceRevision
-                 WHERE c.Variant='thumbnail' AND c.State='ready' AND c.EncoderVersion=@encoder
-                 ORDER BY m.ModifiedTicks DESC,m.Id DESC LIMIT {CoverCandidates}))) CoverJson
+                SELECT f.*,f.CoverMediaId IS NOT NULL CoverOverride,{(covers ? FolderCoverSql : "NULL")} CoverJson
                 FROM {(sort == "size" ? "ranked" : "Folders")} f WHERE ParentId=@id AND Hidden=0 AND Recycled=0 AND Missing=0 AND f.Id NOT IN ({HiddenFolders.Descendants}) {seek} ORDER BY {ordering} LIMIT @limit
                 """, new { id = current.Id, after = position?.Id, key = position?.Tuple?[0], ticks = position?.Ticks, limit = (limit ?? 100) + 1, encoder = IndexingOptions.EncoderVersion }, cancellationToken: ct))).ToList();
             listingMs = watch.ElapsedMilliseconds - openedMs - currentMs;
@@ -132,8 +118,8 @@ public sealed class LibraryBrowser(Database database, CursorSigner cursors, ILog
         finally
         {
             if (watch.ElapsedMilliseconds >= 500)
-                logger?.LogWarning("Folder listing stage {Stage} after {TotalMs} ms (open {OpenMs} ms, current {CurrentMs} ms, covers {CoversMs} ms; library {LibraryId}, parent {ParentId}, limit {Limit}, sort {Sort}, canceled {Canceled})",
-                    stage, watch.ElapsedMilliseconds, openedMs, currentMs, listingMs, libraryId, parentId, limit, sort, ct.IsCancellationRequested);
+                logger?.LogWarning("Folder listing stage {Stage} after {TotalMs} ms (open {OpenMs} ms, current {CurrentMs} ms, listing {ListingMs} ms, covers included {IncludesCovers}; library {LibraryId}, parent {ParentId}, limit {Limit}, sort {Sort}, canceled {Canceled})",
+                    stage, watch.ElapsedMilliseconds, openedMs, currentMs, listingMs, covers, libraryId, parentId, limit, sort, ct.IsCancellationRequested);
         }
     }
     public async Task SetCoverAsync(long folder, long? mediaId, CancellationToken ct)
@@ -177,12 +163,33 @@ public sealed class LibraryBrowser(Database database, CursorSigner cursors, ILog
     }
     // Enough candidates for a five-tile mosaic; the client decides how many it shows.
     private const int CoverCandidates = 5;
-    // A folder's covers come from everything beneath it, and the cache lookup that proves a
-    // thumbnail exists costs one probe per candidate. Each descendant folder contributes at most
-    // this many ready files through an index seek; their newest 32 overall then probe the cache.
-    // Taking 32 from each descendant preserves the newest 32 across the entire subtree, without
-    // scanning and sorting all media in that subtree on every page load.
+    // Rank only (ModifiedTicks, Id) from the ready-folder index. The first key outside each
+    // descendant's window is an exclusive lower bound (-1 is below every .NET timestamp).
+    // No later file can be in the subtree's newest 32. Only those 32 winners need Media
+    // rows for their revisions and CacheEntries probes for their thumbnails.
     private const int CoverWindow = 32;
+    private static readonly string FolderCoverSql = $"""
+        COALESCE((SELECT json_array({CoverJson})
+         FROM Media m JOIN CacheEntries c ON c.MediaId=m.Id AND c.SourceRevision=m.SourceRevision
+         WHERE m.Id=f.CoverMediaId AND m.LibraryId=f.LibraryId AND m.Availability='present' AND m.FolderId NOT IN ({HiddenFolders.Descendants}) AND c.Variant='thumbnail' AND c.State='ready' AND c.EncoderVersion=@encoder
+           AND EXISTS(SELECT 1 FROM FolderAncestry WHERE AncestorId=f.Id AND DescendantId=m.FolderId)),
+        (SELECT json_group_array(json(Cover)) FROM (SELECT {CoverJson} Cover
+         FROM (SELECT candidate.Id FROM FolderAncestry a
+               CROSS JOIN Media candidate INDEXED BY IX_Media_ReadyFolderCover ON candidate.FolderId=a.DescendantId
+               WHERE a.AncestorId=f.Id AND a.DescendantId NOT IN ({HiddenFolders.Descendants})
+                 AND candidate.Availability='present' AND candidate.ProcessingStatus='ready'
+                 AND (candidate.ModifiedTicks,candidate.Id) > (
+                    SELECT ModifiedTicks,Id FROM (
+                       SELECT head.ModifiedTicks,head.Id FROM Media head INDEXED BY IX_Media_ReadyFolderCover
+                       WHERE head.FolderId=a.DescendantId AND head.Availability='present' AND head.ProcessingStatus='ready'
+                       ORDER BY head.ModifiedTicks DESC,head.Id DESC LIMIT 1 OFFSET {CoverWindow})
+                    UNION ALL SELECT -1,-1 LIMIT 1)
+               ORDER BY candidate.ModifiedTicks DESC,candidate.Id DESC LIMIT {CoverWindow}) ranked
+         CROSS JOIN Media m ON m.Id=ranked.Id
+         CROSS JOIN CacheEntries c ON c.MediaId=m.Id AND c.SourceRevision=m.SourceRevision
+         WHERE c.Variant='thumbnail' AND c.State='ready' AND c.EncoderVersion=@encoder
+         ORDER BY m.ModifiedTicks DESC,m.Id DESC LIMIT {CoverCandidates})))
+        """;
     private const string CoverJson = "json_object('url','/api/media/' || m.Id || '/cache/' || m.SourceRevision || '/thumbnail?v=' || c.EncoderVersion,'width',c.Width,'height',c.Height)";
     private static readonly System.Text.Json.JsonSerializerOptions CoverJsonOptions = new(System.Text.Json.JsonSerializerDefaults.Web);
     private static IReadOnlyList<CoverImage> CoverImages(string? json) => json is null ? [] : System.Text.Json.JsonSerializer.Deserialize<CoverImage[]>(json, CoverJsonOptions) ?? [];

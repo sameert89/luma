@@ -77,6 +77,42 @@ async function visitGallery() {
 }
 
 describe('browsing shell', () => {
+  it('opens cached folder cards while cover selection and the on-open check are still pending', async () => {
+    browsingApi()
+    const fallback = vi.mocked(fetch).getMockImplementation()!
+    const root = { id: 1, libraryId: 1, name: 'Photos' }
+    const child = { id: 2, libraryId: 1, parentId: 1, name: 'Trips' }
+    let rootListings = 0
+    let coverRequests = 0
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      const url = String(input)
+      if (url.endsWith('/index')) return new Promise<Response>(() => {})
+      if (!url.startsWith('/api/folders?')) return fallback(input, init)
+      const params = new URLSearchParams(url.split('?')[1])
+      if (params.get('covers') !== 'false') {
+        coverRequests++
+        return new Promise<Response>(() => {})
+      }
+      const atRoot = params.get('parentId') === '1'
+      if (atRoot) rootListings++
+      return Promise.resolve(
+        Response.json(
+          atRoot ? { current: root, ancestors: [], items: [child] } : { current: child, ancestors: [root], items: [] },
+        ),
+      )
+    })
+    renderApp('/?libraryId=1&folderId=1')
+    const card = await screen.findByRole('button', { name: 'Open Trips' })
+    await waitFor(() => expect(coverRequests).toBe(1))
+    expect(screen.queryByText(/Checking this folder|Loading your collection/)).not.toBeInTheDocument()
+    await userEvent.click(card)
+    const breadcrumbs = await screen.findByRole('navigation', { name: 'Folder breadcrumb' })
+    await userEvent.click(within(breadcrumbs).getByRole('button', { name: 'Photos' }))
+    expect(await screen.findByRole('button', { name: 'Open Trips' })).toBeVisible()
+    expect(rootListings).toBe(1)
+    expect(screen.queryByText(/Checking this folder|Loading your collection/)).not.toBeInTheDocument()
+  })
+
   it('selects folders across pages and uses the entire folder card to toggle without navigating', async () => {
     browsingApi()
     const fallback = vi.mocked(fetch).getMockImplementation()!

@@ -2958,6 +2958,7 @@ export interface operations {
                 cursor?: string;
                 sort?: string;
                 order?: string;
+                covers?: boolean;
             };
             header?: never;
             path?: never;

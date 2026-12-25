@@ -93,6 +93,37 @@ public sealed class BrowsingTests
         Assert.Null(Assert.Single(await browser.LibrariesAsync(default)).CoverUrl);
     }
 
+    [Fact]
+    public async Task Navigation_preserves_paging_and_manual_flags_without_resolving_covers()
+    {
+        await using var f = await PipelineFixture.CreateAsync();
+        foreach (var name in new[] { "a", "b" })
+        {
+            Directory.CreateDirectory(Path.Combine(f.Root.Path, name));
+            await f.CreateImageAsync($"{name}/image.png");
+        }
+        await f.ScanAsync();
+        await f.ProcessAllAsync();
+        var signer = new CursorSigner(f.Database);
+        await signer.InitializeAsync(default);
+        var browser = new LibraryBrowser(f.Database, signer);
+        await using var db = await f.Database.OpenAsync(default);
+        await db.ExecuteAsync("UPDATE Folders SET CoverMediaId=(SELECT Id FROM Media WHERE FolderId=Folders.Id)");
+        Directory.Move(f.Root.Path, f.Root.Path + "-offline");
+        var full = await browser.FoldersAsync(1, null, 1, null, default, "name");
+        var names = await browser.FoldersAsync(1, null, 1, null, default, "name", covers: false);
+        var card = Assert.Single(names.Items);
+        Assert.Equal(Assert.Single(full.Items).Id, card.Id);
+        Assert.NotNull(full.Items[0].CoverUrl);
+        Assert.True(card.CoverOverride);
+        Assert.Null(card.CoverUrl);
+        Assert.Empty(card.CoverImages!);
+        Assert.NotNull(names.NextCursor);
+        var next = await browser.FoldersAsync(1, null, 1, names.NextCursor, default, "name");
+        Assert.Equal("b", Assert.Single(next.Items).Name);
+        Assert.NotNull(next.Items[0].CoverUrl);
+    }
+
     // Proving a thumbnail exists costs one cache lookup per candidate, so the covers are chosen
     // from the newest few files beneath a folder rather than from every file beneath it. The window
     // has to be wide enough that files whose thumbnail was evicted are passed over instead of
@@ -159,6 +190,13 @@ public sealed class BrowsingTests
         var album = Assert.Single((await new LibraryBrowser(f.Database, signer).FoldersAsync(1, null, 10, null, default)).Items);
         Assert.Equal(new[] { 80L, 79, 78, 77, 76 }.Select(id => $"/api/media/{id}/cache/1/thumbnail?v=1"),
             album.CoverImages!.Select(image => image.Url));
+
+        // Equal timestamps straddle the 32-file boundary. The ID breaks ties and
+        // hidden descendants must be excluded before taking the subtree window.
+        await db.ExecuteAsync("UPDATE Media SET ModifiedTicks=0; UPDATE Folders SET Hidden=1 WHERE Id=@second", new { second });
+        await db.ExecuteAsync("DELETE FROM CacheEntries WHERE MediaId>9");
+        var tied = Assert.Single((await new LibraryBrowser(f.Database, signer).FoldersAsync(1, null, 10, null, default)).Items);
+        Assert.Equal("/api/media/9/cache/1/thumbnail?v=1", Assert.Single(tied.CoverImages!).Url);
     }
 
     [Fact]
@@ -269,6 +307,32 @@ public sealed class BrowsingTests
         Assert.Throws<ApiRequestException>(() => new MediaQuery { Tagged = false, Tag = ["Vacation"] }.Normalize());
         Assert.Throws<ApiRequestException>(() => new MediaQuery { MinSizeBytes = 20, MaxSizeBytes = 10 }.Normalize());
         Assert.Throws<ApiRequestException>(() => new MediaQuery { MinAspectRatio = double.NaN }.Normalize());
+    }
+
+    [Fact]
+    public async Task Empty_root_pages_keep_cursor_validation_seed_and_recursive_and_missing_results()
+    {
+        await using var f = await PipelineFixture.CreateAsync();
+        await SeedAsync(f, 4);
+        await using var db = await f.Database.OpenAsync(default);
+        var child = await CreateCoverFolderAsync(db, 1, "child", 1);
+        await db.ExecuteAsync("""
+            UPDATE Media SET FolderId=@child WHERE Id>1;
+            UPDATE Media SET Availability='missing' WHERE Id=1;
+            DELETE FROM sqlite_stat1 WHERE tbl='Media';
+            ANALYZE sqlite_schema;
+            """, new { child });
+        var browser = await BrowserAsync(f);
+        var query = new MediaQuery { LibraryId = 1, FolderId = 1, Sort = "shuffle", Seed = "keep" }.Normalize();
+        var page = await browser.ListAsync(query, default);
+        Assert.Empty(page.Items);
+        Assert.Equal("keep", page.Seed);
+        Assert.Null(page.NextCursor);
+        Assert.Null(page.PreviousCursor);
+        await Assert.ThrowsAsync<ApiRequestException>(() => browser.ListAsync(query with { Cursor = "bad" }, default));
+        Assert.Equal(3, (await browser.ListAsync(query with { Recursive = true }, default)).Items.Count);
+        Assert.Equal(1, Assert.Single((await browser.ListAsync(query with { Availability = "missing" }, default)).Items).Id);
+        Assert.Equal(1, Assert.Single((await browser.ListAsync(query with { Availability = "all" }, default)).Items).Id);
     }
 
     [Fact]

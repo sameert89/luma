@@ -333,16 +333,26 @@ export function App() {
     section === 'library'
       ? (window.history.state?.storageTarget as { id?: number; name: string; size: number } | undefined)
       : undefined
+  // A root page can represent the entire library. Return its navigable cards before
+  // ranking thumbnails, and reuse both pages when coming back from a child folder.
+  const folderKey = ['folders', filters.libraryId, filters.folderId, folderCursor, folderSort, folderOrder]
+  const folderUrl = `/api/folders?${new URLSearchParams({ ...(filters.libraryId ? { libraryId: String(filters.libraryId) } : {}), ...(filters.folderId ? { parentId: String(filters.folderId) } : {}), ...(folderCursor ? { cursor: folderCursor } : {}), limit: '48', sort: folderSort, order: folderOrder })}`
+  const folderCache = { staleTime: 30_000, gcTime: 5 * 60_000 }
   const folders = useQuery({
-    queryKey: ['folders', filters.libraryId, filters.folderId, folderCursor, folderSort, folderOrder],
-    queryFn: ({ signal }) =>
-      request<FolderPage>(
-        `/api/folders?${new URLSearchParams({ ...(filters.libraryId ? { libraryId: String(filters.libraryId) } : {}), ...(filters.folderId ? { parentId: String(filters.folderId) } : {}), ...(folderCursor ? { cursor: folderCursor } : {}), limit: '48', sort: folderSort, order: folderOrder })}`,
-        signal,
-      ),
+    ...folderCache,
+    queryKey: folderKey,
+    queryFn: ({ signal }) => request<FolderPage>(`${folderUrl}&covers=false`, signal),
     enabled: section !== 'storage' && !filters.folders?.length && !!(filters.folderId || library?.rootFolderId),
-    gcTime: 0,
   })
+  const covers = useQuery({
+    ...folderCache,
+    queryKey: [...folderKey, 'covers', folders.data?.items.map(folder => folder.id)],
+    queryFn: ({ signal }) => request<FolderPage>(folderUrl, signal),
+    enabled: section === 'library' && !!folders.data?.items.length,
+    retry: 1,
+  })
+  // A scan can reorder siblings between requests. Never attach a cover by position.
+  const coversById = new Map(covers.data?.items.map(folder => [folder.id, folder.coverImages]))
   const [initialLibrary, setInitialLibrary] = useState<Library | null>(null)
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -706,6 +716,7 @@ export function App() {
           const page = await request<FolderPage>(
             `/api/folders?${new URLSearchParams({
               parentId: String(folders.data.current.id),
+              covers: 'false',
               limit: String(Math.min(100, 500 - folderIds.size)),
               sort: folderSort,
               order: folderOrder,
@@ -884,7 +895,7 @@ export function App() {
               }
             >
               <AlbumCover
-                images={folder.coverImages}
+                images={coversById.get(folder.id) ?? folder.coverImages}
                 override={folder.coverOverride}
                 height="h-32 sm:h-36"
                 fallback={
@@ -1472,7 +1483,7 @@ export function App() {
                         (libraries.isPending ||
                           (!filters.folders?.length &&
                             !!(filters.folderId || library?.rootFolderId) &&
-                            (folders.isPending || folders.isFetching)))
+                            folders.isPending))
                       }
                       scopeError={section === 'library' ? folders.error : null}
                       restoreScrollTop={restoreScrollTop}

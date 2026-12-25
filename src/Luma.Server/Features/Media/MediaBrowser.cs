@@ -79,15 +79,26 @@ public sealed class MediaBrowser(Database database, CursorSigner cursors)
         // request lifetime; interrupt SQLite immediately if it disconnects or cancels.
         using var interrupt = ct.Register(() => SQLitePCL.raw.sqlite3_interrupt(db.Handle));
         using var tx = db.BeginTransaction(deferred: true);
+        var emptyFolder = false;
         if (query.FolderId is { } folder)
         {
-            var library = await db.QuerySingleOrDefaultAsync<long?>(new CommandDefinition("SELECT LibraryId FROM Folders WHERE Id=@folder", new { folder }, tx, cancellationToken: ct));
-            if (library is null) throw ApiRequestException.Missing();
-            if (query.LibraryId is { } root && library != root) throw ApiRequestException.Invalid("The folder belongs to another library.");
+            // An empty root is the worst case for a plan that walks the library's sort
+            // index looking for a page of direct files. Prove absence in the folder
+            // index during validation, independently of the planner's statistics.
+            var scope = await db.QuerySingleOrDefaultAsync<FolderScope>(new CommandDefinition("""
+                SELECT LibraryId, CASE WHEN @recursive OR @availability='all' THEN 0 ELSE
+                    NOT EXISTS(SELECT 1 FROM Media INDEXED BY IX_Media_FolderModified
+                               WHERE FolderId=@folder AND Availability=@availability)
+                END EmptyFolder FROM Folders WHERE Id=@folder
+                """, new { folder, recursive = query.Recursive, availability = query.Availability }, tx, cancellationToken: ct));
+            if (scope is null) throw ApiRequestException.Missing();
+            if (query.LibraryId is { } root && scope.LibraryId != root) throw ApiRequestException.Invalid("The folder belongs to another library.");
+            emptyFolder = scope.EmptyFolder;
         }
-        var (predicate, p) = query.Predicate();
         var fingerprint = query.Fingerprint();
         var position = query.Cursor is null ? null : cursors.Decode(query.Cursor, fingerprint);
+        if (emptyFolder) return new([], null, null, query.Seed);
+        var (predicate, p) = query.Predicate();
         var backward = position?.Backward == true;
         var ordering = new MediaOrdering(query);
         List<MediaRow> rows;
@@ -294,6 +305,7 @@ public sealed class MediaBrowser(Database database, CursorSigner cursors)
     {
         foreach (var row in rows) { row.GroupValue = group; yield return row; }
     }
+    private sealed class FolderScope { public long LibraryId { get; set; } public bool EmptyFolder { get; set; } }
     private sealed record GroupName(long Id, string Name);
     private sealed class TagRow { public long MediaId { get; set; } public long Id { get; set; } public string Name { get; set; } = ""; }
     private sealed class CacheRow { public long MediaId { get; set; } public string Variant { get; set; } = ""; public string State { get; set; } = ""; public int Width { get; set; } public int Height { get; set; } }
