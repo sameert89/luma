@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FolderOpen } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { IconButton, QuietButton, Checkbox } from '../../components/ui/Controls'
@@ -10,7 +10,8 @@ import { request, errorMessage } from '../browse/api'
 import { bytes } from './chart'
 
 type Group = components['schemas']['DuplicateGroup']
-type Batch = components['schemas']['ScanBatch']
+type Scan = components['schemas']['DuplicateScan']
+const active = (scan?: Scan) => scan?.state === 'queued' || scan?.state === 'running'
 type Props = {
   libraryId: number
   kind: string
@@ -29,19 +30,58 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
   )
   const { selected, pages, keep, expanded } = review
   const [message, setMessage] = useState('')
-  const [scanning, setScanning] = useState(false)
   const [dialog, setDialog] = useState(false)
   const [busy, setBusy] = useState(false)
   const [permanent, setPermanent] = useState(false)
-  const abort = useRef<AbortController | null>(null)
   const client = useQueryClient()
-  useEffect(() => () => abort.current?.abort(), [])
+  const scanKey = ['duplicate-scan', libraryId]
+  const scanUrl = '/api/storage/duplicate-scan?libraryId=' + libraryId
+  const status = useQuery({
+    queryKey: scanKey,
+    queryFn: ({ signal }) => request<Scan[]>(scanUrl, signal),
+    enabled: kind !== 'other',
+    refetchInterval: query => (active(query.state.data?.[0]) ? 2000 : false),
+  })
+  const job = status.data?.[0]
+  const scanning = active(job)
+  const scan = useMutation({
+    mutationKey: ['background-task', 'duplicates', libraryId],
+    mutationFn: async () => {
+      if (job && scanning) {
+        await request('/api/tasks/duplicate-' + job.id + '/cancel', undefined, 'POST')
+      } else {
+        const queued = await request<Scan>(scanUrl, undefined, 'POST')
+        client.setQueryData(scanKey, [queued])
+      }
+    },
+    onMutate: () => {
+      setMessage('')
+      setReview(previous => ({ ...previous, pages: [], selected: [] }))
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: scanKey })
+      void client.invalidateQueries({ queryKey: ['tasks'] })
+    },
+  })
+  const progress = job && { checked: job.processed, skipped: job.skipped }
+  const report =
+    job?.state === 'queued'
+      ? t('app:storage.queued')
+      : scanning
+        ? t('app:storage.progress', progress)
+        : job?.state === 'completed'
+          ? t('app:storage.finished', progress)
+          : job?.state === 'cancelled'
+            ? t('app:storage.stopped')
+            : job
+              ? t('app:storage.scanFailed')
+              : ''
   useEffect(() => {
     if (!history.state?.lumaModal) history.replaceState({ ...history.state, review }, '')
   }, [review])
   const cursor = pages.at(-1) ?? ''
   const query = useQuery({
-    queryKey: ['storage', libraryId, 'duplicates', kind, cursor],
+    queryKey: ['storage', libraryId, 'duplicates', kind, cursor, job?.id, job?.state],
     queryFn: ({ signal }) =>
       request<Group[]>('/api/storage/duplicates?libraryId=' + libraryId + '&kind=' + kind + cursor, signal),
     enabled: kind !== 'other',
@@ -60,36 +100,6 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
   function extras(list: Group[]) {
     const ids = list.flatMap(g => g.copies.filter(x => x.id !== retained(g).id).map(x => x.id))
     setReview({ ...review, selected: Array.from(new Set([...selected, ...ids])).slice(0, 500) })
-  }
-  async function scan() {
-    const controller = new AbortController()
-    abort.current = controller
-    setScanning(true)
-    let after = 0,
-      checked = 0,
-      skipped = 0
-    try {
-      setMessage(t('app:storage.scanning'))
-      while (true) {
-        const batch = await request<Batch>(
-          '/api/storage/scan?libraryId=' + libraryId + '&after=' + after,
-          controller.signal,
-          'POST',
-        )
-        checked += batch.checked
-        skipped += batch.skipped
-        after = batch.next
-        setMessage(t('app:storage.progress', { checked, skipped }))
-        if (!batch.more) break
-      }
-      setReview({ ...review, pages: [], selected: [] })
-      setMessage(t('app:storage.finished', { checked, skipped }))
-    } catch (e) {
-      setMessage(controller.signal.aborted ? t('app:storage.stopped') : errorMessage(e))
-    } finally {
-      setScanning(false)
-      void client.invalidateQueries({ queryKey: ['storage', libraryId, 'duplicates'] })
-    }
   }
   async function clean() {
     setBusy(true)
@@ -121,11 +131,17 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{t('app:storage.duplicates')}</h2>
         {kind !== 'other' && (
-          <QuietButton onClick={() => (scanning ? abort.current?.abort() : void scan())}>
+          <QuietButton disabled={scan.isPending || status.isPending} onClick={() => scan.mutate()}>
             {t(scanning ? 'app:storage.stop' : 'app:storage.scan')}
           </QuietButton>
         )}
       </div>
+      {(status.error || scan.error) && <p role="alert">{errorMessage(status.error ?? scan.error)}</p>}
+      {kind !== 'other' && report && (
+        <p role="status" className="text-sm">
+          {report}
+        </p>
+      )}
       {message && (
         <p role="status" className="text-sm">
           {message}
@@ -135,7 +151,17 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
       {kind === 'other' ? (
         <p>{t('app:storage.unsupported')}</p>
       ) : !groups.length ? (
-        <p className="text-muted">{t(query.isPending ? 'app:storage.loading' : 'app:storage.none')}</p>
+        <p className="text-muted">
+          {t(
+            query.isPending
+              ? 'app:storage.loading'
+              : scanning
+                ? 'app:storage.scanning'
+                : job?.state === 'completed'
+                  ? 'app:storage.noMatches'
+                  : 'app:storage.none',
+          )}
+        </p>
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">

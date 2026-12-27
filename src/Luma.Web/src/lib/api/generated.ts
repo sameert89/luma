@@ -720,6 +720,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/storage/duplicate-scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LatestDuplicateScan"];
+        put?: never;
+        post: operations["QueueDuplicateScan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/storage/scan": {
         parameters: {
             query?: never;
@@ -1536,6 +1552,17 @@ export interface components {
             /** Format: int64 */
             count: number;
             copies: components["schemas"]["DuplicateCopy"][];
+        };
+        DuplicateScan: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            libraryId: number;
+            state: string;
+            /** Format: int64 */
+            processed: number;
+            /** Format: int64 */
+            skipped: number;
         };
         FileCapabilities: {
             accessConfigured: boolean;
@@ -3622,6 +3649,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoragePage"];
+                };
+            };
+        };
+    };
+    LatestDuplicateScan: {
+        parameters: {
+            query: {
+                libraryId: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateScan"][];
+                };
+            };
+        };
+    };
+    QueueDuplicateScan: {
+        parameters: {
+            query: {
+                libraryId: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateScan"];
                 };
             };
         };

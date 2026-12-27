@@ -6,6 +6,33 @@ namespace Luma.Server.Tests;
 public sealed class StorageTests
 {
     [Fact]
+    public async Task Duplicate_job_drains_multiple_pages_without_a_client_and_reuses_hashes()
+    {
+        await using var f = await PipelineFixture.CreateAsync();
+        for (var i = 0; i < 65; i++)
+            await File.WriteAllTextAsync(Path.Combine(f.Root.Path, $"{i}.jpg"), "match");
+        await f.ScanAsync();
+        var scans = new DuplicateScans(f.Database, f.Options,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<DuplicateScans>.Instance);
+        using var request = new CancellationTokenSource();
+        var job = await scans.QueueAsync(1, request.Token);
+        request.Cancel();
+        Assert.Equal(job.Id, (await scans.QueueAsync(1, default)).Id);
+        Assert.True(await scans.RunNextAsync(default));
+        Assert.False(await scans.RunNextAsync(default));
+        Assert.Equal(job with { State = "completed", Processed = 65 }, Assert.Single(await scans.LatestAsync(1, default)));
+        Assert.Equal(65, Assert.Single(await Duplicates.GroupsAsync(f.Database, 1, "all", null, null, default)).Count);
+
+        var second = await scans.QueueAsync(1, default);
+        await scans.CancelAsync(second.Id, default);
+        Assert.False(await scans.RunNextAsync(default));
+        Assert.Equal("cancelled", Assert.Single(await scans.LatestAsync(1, default)).State);
+        var retry = await scans.QueueAsync(0, default, second.Id);
+        Assert.True(await scans.RunNextAsync(default));
+        Assert.Equal(retry with { State = "completed" }, Assert.Single(await scans.LatestAsync(1, default)));
+    }
+
+    [Fact]
     public async Task Storage_counts_each_file_once_and_reconciles_others()
     {
         await using var f = await PipelineFixture.CreateAsync();

@@ -199,6 +199,8 @@
     "locate": "Show in folder",
     "queued": "Queued. Follow progress in Background jobs.",
     "selected": "{{n}} selected · {{size}}",
+    "noMatches": "No identical files found for this filter.",
+    "scanFailed": "Scan interrupted. Start another scan to continue from saved checks.",
     "scanning": "Checking for identical files…",
     "progress": "Checked {{checked}} candidates · {{skipped}} skipped",
     "finished": "Scan complete. Checked {{checked}} new or changed candidates and skipped {{skipped}}.",

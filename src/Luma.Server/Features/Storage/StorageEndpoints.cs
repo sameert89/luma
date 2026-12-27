@@ -17,6 +17,10 @@ public static class StorageEndpoints
     public static void MapStorage(this IEndpointRouteBuilder api)
     {
         api.MapGet("/api/storage", GetAsync).WithName("GetStorage");
+        api.MapPost("/api/storage/duplicate-scan", async (DuplicateScans scans, long libraryId, CancellationToken ct) =>
+            TypedResults.Accepted($"/api/storage/duplicate-scan?libraryId={libraryId}", await scans.QueueAsync(libraryId, ct))).AddEndpointFilter<SameOriginFilter>().WithName("QueueDuplicateScan");
+        api.MapGet("/api/storage/duplicate-scan", (DuplicateScans scans, long libraryId, CancellationToken ct) =>
+            scans.LatestAsync(libraryId, ct)).WithName("LatestDuplicateScan");
         api.MapPost("/api/storage/scan", Duplicates.ScanAsync).AddEndpointFilter<SameOriginFilter>().WithName("ScanDuplicates");
         api.MapGet("/api/storage/duplicates", Duplicates.GroupsAsync).WithName("GetDuplicates");
         api.MapPost("/api/storage/cleanup", Duplicates.QueueAsync).AddEndpointFilter<MutationAccessFilter>().WithName("CleanDuplicate");

@@ -341,3 +341,7 @@ still fail discovery. Reader canvases adapt to CSS size, device pixel ratio and
 zoom, capped at eight million pixels / 6144 pixels per edge. Resize/zoom renders
 are debounced, cancelled and serialized per visible page; virtual pages release
 their canvases and PDF.js resources on exit.
+
+### Duplicate scans
+
+`POST /api/storage/duplicate-scan?libraryId=1` returns 202 and the new or already active job for that library. `GET` on the same URL returns an empty array or the latest job, even after dismissal. Processed counts candidates checked in this run, including skipped files. Use the existing task actions with `duplicate-{id}` to cancel, retry or clear. The older `POST /api/storage/scan` remains available for single-page clients.

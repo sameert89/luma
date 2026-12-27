@@ -485,7 +485,7 @@
     "storageLocate": "Open the menu beside a file and choose Show in folder. Gallery highlights the thumbnail and shows the name and size above the grid. Back to Storage returns to your place in the list. For a folder, choose Go to folder.",
     "storageList": "Storage → Largest folders or Largest files",
     "storageDuplicateWhere": "Storage → Duplicates",
-    "storageScan": "Use the overlapping squares at the top of Storage to jump to Duplicates. Scan library checks the whole library, even when you’re looking inside a folder. Leave Storage open while it runs. If you stop, the next scan reuses completed checks.",
+    "storageScan": "Use the overlapping squares at the top of Storage to jump to Duplicates. Scan library checks the whole library, even when you’re looking inside a folder. You can leave Storage and track or stop the scan in Background jobs. If you stop, the next scan reuses completed checks.",
     "storageClean": "Open a group to compare paths. Choose Keep beside the copy you want, then select the extras. Review cleanup shows what will stay and what will go. You need file management turned on and a writable library to remove files.",
     "storageSpace": "The recycle bin still takes up space. Check its contents before emptying it. Permanent deletion skips the bin and can’t be undone."
   }
