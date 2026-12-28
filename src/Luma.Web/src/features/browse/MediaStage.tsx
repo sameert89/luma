@@ -898,7 +898,7 @@ export function MediaStage({
                 if (!preparing) playbackFailed.current?.()
                 setFailure(t('browse:mediaStage.thisVideoCouldNotPlayCopyItsStreamURL'))
               }}
-              className={`pointer-events-none h-full w-full shrink-0 ${reels && !frameReady ? 'opacity-0' : ''} ${displayFill ? 'object-cover' : 'object-contain'}`}
+              className={`pointer-events-none h-full w-full max-w-none shrink-0 ${reels && !frameReady ? 'opacity-0' : ''} ${displayFill ? 'object-cover' : 'object-contain'}`}
               style={
                 zoomable
                   ? {
