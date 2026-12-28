@@ -22,8 +22,8 @@ function AuthenticatedApp() {
 }
 async function openSettings() {
   await userEvent.click(await screen.findByRole('button', { name: 'User profile' }))
-  await userEvent.click(await screen.findByRole('button', { name: 'Settings', exact: true }))
-  await screen.findByRole('heading', { name: 'General', exact: true })
+  await userEvent.click(await screen.findByRole('button', { name: 'Settings' }))
+  await screen.findByRole('heading', { name: 'General' })
 }
 
 // Clears the app's stored state but keeps What's new past its once-per-release popup,
