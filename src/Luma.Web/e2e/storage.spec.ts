@@ -116,3 +116,14 @@ test('Flick crosses folder boundaries and shows the group when resuming a feed',
   await region.getByRole('button', { name: 'Previous', exact: true }).click()
   await expect(region.getByText('Sample library', { exact: true })).toBeVisible()
 })
+
+test('returning from Storage restores the gallery folder scope', async ({ page }) => {
+  await page.goto('/gallery?libraryId=1&folderId=2')
+  await expect(page).toHaveURL(/folderId=2/)
+  await page.getByRole('button', { name: 'Storage', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Largest folders' })).toBeVisible()
+  await page.getByRole('button', { name: 'Library', exact: true }).click()
+  await expect(page).toHaveURL(/libraryId=1/)
+  await expect(page).toHaveURL(/folderId=2/)
+  await expect(page.getByRole('heading', { name: 'Trips', exact: true })).toBeVisible()
+})

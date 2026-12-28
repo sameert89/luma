@@ -21,18 +21,8 @@ features.
 
 Read `ARCHITECTURE.md` before making architectural changes.
 
-Detailed subsystem contracts live in `docs/`.
-
-Important documents:
-
-- `docs/PRODUCT.md`
-- `docs/PERFORMANCE.md`
-- `docs/API.md`
-- `docs/INDEXING.md`
-- `docs/TAGGING.md`
-- `docs/MEDIA-CACHE.md`
-
-Architecture decisions are recorded under `docs/adr/`.
+Deployment, authentication and development instructions are in README.md.
+The generated HTTP contract lives in contracts/luma.json.
 
 ## Hard invariants
 
@@ -131,7 +121,7 @@ Avoid excessive visual effects:
 
 ## User-facing copy
 
-Follow the UI writing guidance in `docs/LOCALIZATION.md`: natural, concise,
+Use natural, concise,
 conversational English, without marketing language, repeated assurances or
 implementation details in everyday prompts. Keep user-facing text in the
 translation catalogs.

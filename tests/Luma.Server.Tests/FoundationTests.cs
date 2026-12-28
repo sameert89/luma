@@ -19,13 +19,13 @@ public sealed class FoundationTests
         await using var factory = new LumaFactory();
         using var client = factory.CreateClient();
         var status = await client.GetFromJsonAsync<StatusResponse>("/api/status");
-        Assert.Equal(new StatusResponse("ready", 43, StatusEndpoints.Release), status);
+        Assert.Equal(new StatusResponse("ready", 44, StatusEndpoints.Release), status);
         Assert.Matches(@"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$", status!.Version);
         await using var connection = await factory.Services.GetRequiredService<Database>().OpenAsync(default);
         var identity = await connection.ExecuteScalarAsync<string>("SELECT Value FROM ApplicationState WHERE Key='instanceId'");
         await factory.Services.GetRequiredService<MigrationRunner>().ApplyAsync(default);
         Assert.Equal(identity, await connection.ExecuteScalarAsync<string>("SELECT Value FROM ApplicationState WHERE Key='instanceId'"));
-        Assert.Equal(43, await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM SchemaMigrations"));
+        Assert.Equal(44, await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM SchemaMigrations"));
         Assert.Equal("wal", await connection.ExecuteScalarAsync<string>("PRAGMA journal_mode"));
         Assert.Equal(1, await connection.ExecuteScalarAsync<int>("PRAGMA foreign_keys"));
     }
@@ -94,7 +94,7 @@ public sealed class FoundationTests
         await cancellation.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             factory.Services.GetRequiredService<MigrationRunner>().ApplyAsync(cancellation.Token));
-        Assert.Equal(new StatusResponse("ready", 43, StatusEndpoints.Release), await client.GetFromJsonAsync<StatusResponse>("/api/status"));
+        Assert.Equal(new StatusResponse("ready", 44, StatusEndpoints.Release), await client.GetFromJsonAsync<StatusResponse>("/api/status"));
     }
 }
 
@@ -102,7 +102,7 @@ internal sealed class LumaFactory : WebApplicationFactory<Program>
 {
     public string DatabasePath { get; } = Path.Combine(Path.GetTempPath(), "luma-tests", Guid.NewGuid().ToString("N"), "test.db");
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-        builder.UseEnvironment("Testing").UseSetting("Luma:DatabasePath", DatabasePath);
+        builder.UseEnvironment("Testing").UseSetting("Luma:Auth:TestBypass", "true").UseSetting("Luma:DatabasePath", DatabasePath);
 
     public override async ValueTask DisposeAsync()
     {

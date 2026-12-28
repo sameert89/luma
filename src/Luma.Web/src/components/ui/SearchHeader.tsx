@@ -1,3 +1,4 @@
+import { AccountButton } from '../../features/auth/Auth'
 import { t } from '../../lib/i18n'
 import { BookOpen, FileImage, FolderOpen, Search, SlidersHorizontal, Settings, Tag, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useId, useRef, useState, type ReactNode } from 'react'
@@ -28,6 +29,7 @@ export function SearchHeader({
   scope = '',
   logo,
   onSettings,
+  onAdministration,
   hideSearch = false,
   suggestionsUrl = '/api/search/suggestions',
   searchLabel = t('ui:searchHeader.searchMedia'),
@@ -44,6 +46,7 @@ export function SearchHeader({
   scope?: string
   logo?: ReactNode
   onSettings?: () => void
+  onAdministration?: () => void
   hideSearch?: boolean
   suggestionsUrl?: string
   searchLabel?: string
@@ -99,7 +102,7 @@ export function SearchHeader({
   }
   const editing = mobile && open && !hideSearch
   return (
-    <header className="relative z-30 flex shrink-0 items-center gap-3 border-b border-line bg-canvas px-4 py-3 sm:px-6">
+    <header className="relative z-30 flex shrink-0 items-center gap-1 border-b border-line bg-canvas px-2 py-3 sm:gap-3 sm:px-6">
       <div hidden={editing} className={editing ? 'hidden' : 'shrink-0'}>
         {logo ?? (
           <a
@@ -236,7 +239,7 @@ export function SearchHeader({
           </div>
         </form>
       )}
-      <div className="ml-auto flex min-h-11 shrink-0 items-center gap-2">
+      <div className="ml-auto flex min-h-11 shrink-0 items-center gap-1 sm:gap-2">
         {!hideSearch && (
           <IconButton
             ref={toggle}
@@ -275,6 +278,7 @@ export function SearchHeader({
           </IconButton>
         )}
         {!editing && actions}
+        {!editing && <AccountButton onSettings={onSettings} onAdministration={onAdministration} />}
       </div>
     </header>
   )

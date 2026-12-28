@@ -1836,3 +1836,17 @@ it.each(['/?q=photo', '/?tag=Vacation'])('keeps file management available in fil
   await userEvent.click(await screen.findByRole('button', { name: 'File management' }))
   expect(await screen.findByRole('group', { name: 'File actions' })).toBeVisible()
 })
+
+it('keeps the current gallery folder scope when returning from Storage', async () => {
+  browsingApi()
+  renderApp('/gallery?libraryId=1&folderId=2')
+  const storage = await screen.findAllByRole('button', { name: 'Storage' })
+  await userEvent.click(storage[0])
+  await waitFor(() => expect(window.location.pathname).toBe('/gallery/storage'))
+  await userEvent.click((await screen.findAllByRole('button', { name: 'Library' }))[0])
+  await waitFor(() => {
+    expect(window.location.pathname).toBe('/gallery')
+    expect(new URLSearchParams(window.location.search).get('libraryId')).toBe('1')
+    expect(new URLSearchParams(window.location.search).get('folderId')).toBe('2')
+  })
+})

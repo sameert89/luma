@@ -16,6 +16,7 @@ export class ApiError extends Error {
 export async function getStatus(signal?: AbortSignal): Promise<StatusResponse> {
   const response = await fetch('/api/status', { signal, headers: { Accept: 'application/json' } })
   if (!response.ok) {
+    if (response.status === 401) window.dispatchEvent(new Event('luma-session-expired'))
     const problem = response.headers.get('content-type')?.includes('application/problem+json')
       ? ((await response.json()) as ApiProblem)
       : undefined

@@ -408,7 +408,7 @@
     "flickDefaultOrder": "Flick default order",
     "choosesTheOrderFlickOpensInOnThisDevice": "Pick a default order for Flick, such as Shuffle. Gallery keeps its own order and filters.",
     "randomMediaURL": "Random media URL",
-    "buildsAReusableLinkThatReturnsARandomCached": "Create a link to a random photo or GIF preview matching your current filters. Videos aren’t included.",
+    "buildsAReusableLinkThatReturnsARandomCached": "Builds a reusable link that returns random media matching your Gallery filters. It requires a session or HTTPS Basic authentication by default. Enable anonymous random media only if you want anyone who can reach the server to request images from any library. Videos aren’t included.",
     "exportXMPExportDislikedPaths": "Export XMP / Export disliked paths",
     "settingsMetadataExchange": "Settings → Import & export tags",
     "preparesDownloadsOfYourTagsAsXMPOrA": "Export your tags as XMP or download a list of disliked file paths. Choose Download export when it’s ready.",
@@ -487,6 +487,9 @@
     "storageDuplicateWhere": "Storage → Duplicates",
     "storageScan": "Use the overlapping squares at the top of Storage to jump to Duplicates. Scan library checks the whole library, even when you’re looking inside a folder. You can leave Storage and track or stop the scan in Background jobs. If you stop, the next scan reuses completed checks.",
     "storageClean": "Open a group to compare paths. Choose Keep beside the copy you want, then select the extras. Review cleanup shows what will stay and what will go. You need file management turned on and a writable library to remove files.",
-    "storageSpace": "The recycle bin still takes up space. Check its contents before emptying it. Permanent deletion skips the bin and can’t be undone."
+    "storageSpace": "The recycle bin still takes up space. Check its contents before emptying it. Permanent deletion skips the bin and can’t be undone.",
+    "authProfile": "User profile",
+    "authProfileWhere": "Top header",
+    "authProfileWhat": "See your administrator username, open Administration or log out. Change your password in Settings → Administration. If you forget it, request a one-time code from the server console on the sign-in page."
   }
 }

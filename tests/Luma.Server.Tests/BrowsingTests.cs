@@ -18,7 +18,7 @@ public sealed class BrowsingTests
     {
         await using var f = await PipelineFixture.CreateAsync();
         await SeedAsync(f, 4);
-        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing")
+        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing").UseSetting("Luma:Auth:TestBypass", "true")
             .UseSetting("Luma:DatabasePath", f.Database.Path).UseSetting("Luma:Indexing:CachePath", f.Options.CachePath));
         using var client = host.CreateClient();
         await using var db = await f.Database.OpenAsync(default);
@@ -357,7 +357,7 @@ public sealed class BrowsingTests
     public async Task Media_of_a_library_removed_from_configuration_drops_out_of_unscoped_queries()
     {
         await using var f = await PipelineFixture.CreateAsync(); await f.CreateImageAsync("image.png"); await f.ScanAsync();
-        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing")
+        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing").UseSetting("Luma:Auth:TestBypass", "true")
             .UseSetting("Luma:DatabasePath", f.Database.Path).UseSetting("Luma:Indexing:CachePath", f.Options.CachePath));
         using var client = host.CreateClient();
         await using var db = await f.Database.OpenAsync(default);
@@ -371,7 +371,7 @@ public sealed class BrowsingTests
     public async Task Browsing_and_cache_work_with_sources_absent_and_missing_cache_only_queues_work()
     {
         await using var f = await PipelineFixture.CreateAsync(); await f.CreateImageAsync("image.png"); await f.ScanAsync(); await f.RequestPreviewsAsync(); await f.ProcessAllAsync();
-        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing")
+        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing").UseSetting("Luma:Auth:TestBypass", "true")
             .UseSetting("Luma:DatabasePath", f.Database.Path).UseSetting("Luma:Indexing:CachePath", f.Options.CachePath));
         using var client = host.CreateClient();
         Directory.Move(f.Root.Path, f.Root.Path + "-offline");

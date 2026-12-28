@@ -134,7 +134,7 @@ public sealed class IndexingTests
         await using var db = await f.Database.OpenAsync(default);
         var folderId = await db.ExecuteScalarAsync<long>("SELECT Id FROM Folders WHERE RelativePath='album'");
         await db.ExecuteAsync("UPDATE Scans SET State='cancelled' WHERE Id=@Id; UPDATE ProcessingJobs SET State='waiting'", scan);
-        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing")
+        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing").UseSetting("Luma:Auth:TestBypass", "true")
             .UseSetting("Luma:DatabasePath", f.Database.Path).UseSetting("Luma:Indexing:CachePath", f.Options.CachePath)
             .UseSetting("Luma:Indexing:Libraries:0:Id", "1").UseSetting("Luma:Indexing:Libraries:0:Name", "Fixture")
             .UseSetting("Luma:Indexing:Libraries:0:Path", f.Root.Path).UseSetting("Luma:Indexing:Libraries:0:ScanOnStartup", "false"));
@@ -202,7 +202,7 @@ public sealed class IndexingTests
         var scan = await f.ScanAsync();
         await using var db = await f.Database.OpenAsync(default);
         await db.ExecuteAsync("UPDATE ProcessingJobs SET NextAttemptAt='2100'");
-        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing")
+        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing").UseSetting("Luma:Auth:TestBypass", "true")
             .UseSetting("Luma:DatabasePath", f.Database.Path).UseSetting("Luma:Indexing:CachePath", f.Options.CachePath)
             .UseSetting("Luma:Indexing:Libraries:0:Id", "1").UseSetting("Luma:Indexing:Libraries:0:Name", "Fixture")
             .UseSetting("Luma:Indexing:Libraries:0:Path", f.Root.Path).UseSetting("Luma:Indexing:Libraries:0:ScanOnStartup", "false"));
@@ -586,7 +586,7 @@ public sealed class IndexingTests
     public async Task Scan_api_has_conflict_idempotent_cancel_and_sanitized_diagnostics()
     {
         await using var f = await PipelineFixture.CreateAsync();
-        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing")
+        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing").UseSetting("Luma:Auth:TestBypass", "true")
             .UseSetting("Luma:DatabasePath", f.Database.Path).UseSetting("Luma:Indexing:CachePath", f.Options.CachePath)
             .UseSetting("Luma:Indexing:Libraries:0:Id", "1").UseSetting("Luma:Indexing:Libraries:0:Name", "Fixture")
             .UseSetting("Luma:Indexing:Libraries:0:Path", f.Root.Path).UseSetting("Luma:Indexing:Libraries:0:ScanOnStartup", "false"));

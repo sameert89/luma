@@ -29,6 +29,8 @@ export async function request<T>(path: string, signal?: AbortSignal, method = 'G
       body: body === undefined ? undefined : JSON.stringify(body),
     })
     if (!response.ok) {
+      if (response.status === 401 && !path.startsWith('/api/auth/'))
+        window.dispatchEvent(new Event('luma-session-expired'))
       const problem = response.headers.get('content-type')?.includes('application/problem+json')
         ? await response.json()
         : undefined

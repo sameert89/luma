@@ -8,6 +8,7 @@ import {
   Check,
   ChevronDown,
   CircleFadingArrowUp,
+  CircleUserRound,
   CopyCheck,
   ChevronLeft,
   ChevronRight,
@@ -993,6 +994,12 @@ export const guideSections: GuideSection[] = [
             name: t('help:guide.settings'),
             where: t('help:guide.gearButtonInTheTopHeader'),
             what: t('help:guide.opensSettingsYourCurrentFiltersStayInPlaceFor'),
+          },
+          {
+            icons: [CircleUserRound],
+            name: t('help:guide.authProfile'),
+            where: t('help:guide.authProfileWhere'),
+            what: t('help:guide.authProfileWhat'),
           },
           {
             icons: [CircleFadingArrowUp],

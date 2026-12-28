@@ -1,3 +1,4 @@
+import { RandomAuthentication } from '../auth/Auth'
 import { t } from '../../lib/i18n'
 import { useState } from 'react'
 import { Shuffle } from 'lucide-react'
@@ -40,6 +41,7 @@ export function RandomUrls({ filters }: { filters: Filters }) {
               <option value="gif">{t('browse:randomUrls.gIFPreviews')}</option>
             </Select>
           </Field>
+          <RandomAuthentication />
           <Field label={t('browse:randomUrls.generatedURL')}>
             <Input readOnly value={url} onFocus={event => event.target.select()} />
           </Field>

@@ -1,3 +1,4 @@
+import { Administration } from '../features/auth/Auth'
 import { flickFilters } from '../features/browse/flickFilters'
 import { bytes } from '../features/storage/chart'
 import { startUploadRecovery } from '../features/uploads/uploadQueue'
@@ -225,6 +226,16 @@ export function App() {
       section: 'library',
     }),
   )
+  // Storage has its own ranking scope. Keep the last browsing scope separately,
+  // including across a reload or a change of application while in Storage.
+  const galleryBrowseSnapshot = useRef(
+    readExperience(
+      'gallery-browse',
+      gallerySnapshot.current.section === 'storage'
+        ? { filters: { libraryId: gallerySnapshot.current.filters.libraryId }, section: 'library' }
+        : gallerySnapshot.current,
+    ),
+  )
   const flickSnapshot = useRef(readExperience('flick', { filters: { mediaType: reelsMediaType }, section: 'reels' }))
   useEffect(() => {
     if (section === 'reels') {
@@ -233,6 +244,10 @@ export function App() {
     } else if (['library', 'search', 'storage', 'collections'].includes(section)) {
       gallerySnapshot.current = { filters, section }
       saveExperience('gallery', gallerySnapshot.current)
+      if (section === 'library' || section === 'search') {
+        galleryBrowseSnapshot.current = { filters, section }
+        saveExperience('gallery-browse', galleryBrowseSnapshot.current)
+      }
     }
   }, [section, filters])
   const [helpOrigin, setHelpOrigin] = useState<HelpOrigin>(() => persistedView?.helpOrigin ?? readHelpOrigin())
@@ -561,7 +576,15 @@ export function App() {
       const saved = flickSnapshot.current.filters
       apply({ ...saved, ...reelsSortFields(reelsSort(), saved) }, target)
     } else if (target === 'library' || target === 'search')
-      apply(experience === 'flick' || experience === 'panels' ? gallerySnapshot.current.filters : filters, target)
+      apply(
+        section === 'storage' ||
+          (gallerySnapshot.current.section === 'storage' && (experience === 'flick' || experience === 'panels'))
+          ? galleryBrowseSnapshot.current.filters
+          : experience === 'flick' || experience === 'panels'
+            ? gallerySnapshot.current.filters
+            : filters,
+        target,
+      )
     else {
       window.history.pushState({ filters, section: target }, '', window.location.href)
       setSection(target)
@@ -1002,6 +1025,10 @@ export function App() {
           scope={`${section}:${queryString(filters)}`}
           suggestionsUrl={suggestionParams ? '/api/search/suggestions?' + suggestionParams : undefined}
           hideSearch={section === 'storage' || section === 'settings' || section === 'help'}
+          onAdministration={() => {
+            navigateSection('settings')
+            setSettingsAnchor('administration')
+          }}
           onSettings={section !== 'settings' && section !== 'help' ? () => navigateSection('settings') : undefined}
           actions={
             section === 'settings' ? (
@@ -1095,6 +1122,10 @@ export function App() {
               <Panels
                 logo={<AppSwitcher active="panels" onSelect={switchExperience} applications={applications} />}
                 onSettings={() => navigateSection('settings')}
+                onAdministration={() => {
+                  navigateSection('settings')
+                  setSettingsAnchor('administration')
+                }}
                 showJobs={showBackgroundJobs}
               />
             </Suspense>
@@ -1127,6 +1158,7 @@ export function App() {
                 </div>
                 <ApplicationSettings />
               </section>
+              <Administration />
               <section id="settings-gallery" className="scroll-mt-4">
                 <h2 className="border-b border-line px-5 py-6 text-3xl font-bold text-accent">
                   {t('app:app.gallery')}
@@ -1136,7 +1168,7 @@ export function App() {
                   title={t('app:app.randomMediaURL')}
                   description={t('app:app.generateAReusableRandomMediaLinkUsingYourGallery')}
                 >
-                  <RandomUrls filters={gallerySnapshot.current.filters} />
+                  <RandomUrls filters={galleryBrowseSnapshot.current.filters} />
                 </SettingsSection>
                 <SettingsSection
                   title={t('app:app.metadataExchange')}
