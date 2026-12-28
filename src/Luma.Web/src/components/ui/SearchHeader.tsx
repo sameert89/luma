@@ -1,7 +1,7 @@
 import { t } from '../../lib/i18n'
 import { BookOpen, FileImage, FolderOpen, Search, SlidersHorizontal, Settings, Tag, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { IconButton, Input } from './Controls'
 import { tagTone } from './TagTone'
 import { swallowNextClick } from './dismiss'
@@ -76,9 +76,8 @@ export function SearchHeader({
       ),
     enabled: !!onSuggestion && listOpen && typed.length > 0,
     staleTime: 30_000,
-    placeholderData: keepPreviousData,
   })
-  const items = listOpen && typed ? (suggestions.data ?? []) : []
+  const items = listOpen && typed && typed === value.trim() ? (suggestions.data ?? []) : []
   const expanded = items.length > 0
   useEffect(() => {
     if (searchRequested && !hideSearch) {
@@ -95,6 +94,7 @@ export function SearchHeader({
   function choose(suggestion: SearchSuggestion) {
     setListOpen(false)
     setActiveIndex(-1)
+    if (mobile) setOpen(false)
     onSuggestion?.(suggestion)
   }
   const editing = mobile && open && !hideSearch
@@ -124,11 +124,12 @@ export function SearchHeader({
           className={`${mobile && !open ? 'hidden' : 'flex'} min-w-0 flex-1 items-center gap-2 sm:ml-auto sm:max-w-xl`}
           onSubmit={event => {
             event.preventDefault()
-            if (expanded && activeIndex >= 0) {
+            if (expanded && items[activeIndex]) {
               choose(items[activeIndex])
               return
             }
             setListOpen(false)
+            if (mobile) setOpen(false)
             onSearch()
           }}
         >

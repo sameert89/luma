@@ -40,11 +40,13 @@ it('offers only the two explicit cover actions only inside media details', async
   const fetch = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     if (init?.method === 'PUT') return Promise.resolve(new Response(null, { status: 204 }))
     const data =
-      url === '/api/libraries'
-        ? [{ id: 1, name: 'Photos', rootFolderId: 10 }]
-        : url.includes('/neighbors?')
-          ? { previous: null, next: null }
-          : media
+      url === '/api/search/selection?fileId=7'
+        ? [{ kind: 'file', id: 7, label: media.fileName, detail: 'Photos / Trips/Beach/photo.jpg' }]
+        : url === '/api/libraries'
+          ? [{ id: 1, name: 'Photos', rootFolderId: 10 }]
+          : url.includes('/neighbors?')
+            ? { previous: null, next: null }
+            : media
     return Promise.resolve(
       new Response(JSON.stringify(url === '/api/tasks' ? [] : data), {
         headers: { 'Content-Type': 'application/json' },
@@ -65,7 +67,9 @@ it('offers only the two explicit cover actions only inside media details', async
   )
 
   expect(screen.queryByRole('button', { name: /Use as .* cover/ })).not.toBeInTheDocument()
+  expect(fetch.mock.calls.some(([url]) => url.includes('/api/search/selection'))).toBe(false)
   await userEvent.click(screen.getByRole('button', { name: 'Media details' }))
+  expect(await screen.findByText('Photos / Trips/Beach/photo.jpg')).toBeVisible()
   expect(screen.getByRole('dialog', { name: 'Media details' })).toBeVisible()
   expect(screen.getByRole('button', { name: 'Dislike' }).querySelector('svg')).toHaveClass('lucide-heart-crack')
 

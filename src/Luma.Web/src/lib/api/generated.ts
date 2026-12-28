@@ -704,6 +704,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetStorage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/duplicate-scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LatestDuplicateScan"];
+        put?: never;
+        post: operations["QueueDuplicateScan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ScanDuplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetDuplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CleanDuplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/panels/recently-added": {
         parameters: {
             query?: never;
@@ -952,6 +1032,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["GetSearchSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetSearchSelection"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1337,6 +1433,16 @@ export interface components {
             language: string;
             kind: string;
         };
+        Cleanup: {
+            /** Format: int64 */
+            libraryId: number;
+            /** Format: int64 */
+            removeId: number;
+            /** Format: int64 */
+            keepId: number;
+            hash: string;
+            permanent: boolean;
+        };
         CollectionTagPage: {
             items: components["schemas"]["TagSummary"][];
             nextCursor: string | null;
@@ -1427,6 +1533,36 @@ export interface components {
         };
         CreateTagRequest: {
             name: string;
+        };
+        DuplicateCopy: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            folderId: number;
+            relativePath: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: int64 */
+            sourceRevision: number;
+        };
+        DuplicateGroup: {
+            hash: string;
+            /** Format: int64 */
+            extraBytes: number;
+            /** Format: int64 */
+            count: number;
+            copies: components["schemas"]["DuplicateCopy"][];
+        };
+        DuplicateScan: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            libraryId: number;
+            state: string;
+            /** Format: int64 */
+            processed: number;
+            /** Format: int64 */
+            skipped: number;
         };
         FileCapabilities: {
             accessConfigured: boolean;
@@ -1645,6 +1781,7 @@ export interface components {
             previous: components["schemas"]["MediaSummary"] | null;
             next: components["schemas"]["MediaSummary"] | null;
             pageCursor?: string | null;
+            currentGroup?: string | null;
         };
         MediaPage: {
             items: components["schemas"]["MediaSummary"][];
@@ -1665,6 +1802,9 @@ export interface components {
             libraryId?: number | null;
             /** Format: int64 */
             folderId?: number | null;
+            folders?: number[] | null;
+            /** Format: int64 */
+            fileId?: number | null;
             recursive?: boolean | null;
             q?: string | null;
             path?: string | null;
@@ -1823,6 +1963,15 @@ export interface components {
             /** Format: int64 */
             id: number;
         };
+        ScanBatch: {
+            /** Format: int64 */
+            next: number;
+            /** Format: int32 */
+            checked: number;
+            /** Format: int32 */
+            skipped: number;
+            more: boolean;
+        };
         ScanFailure: {
             /** Format: int64 */
             id: number;
@@ -1891,6 +2040,26 @@ export interface components {
             /** Format: int32 */
             schemaVersion: number;
             version: string;
+        };
+        StorageEntry: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            folderId: number;
+            name: string;
+            kind: string;
+            /** Format: int64 */
+            bytes: number;
+        };
+        StoragePage: {
+            /** Format: int64 */
+            total: number;
+            scanned: boolean;
+            items: components["schemas"]["StorageEntry"][];
+            more: boolean;
+            folderPath: string;
+            /** Format: int64 */
+            parentId: number | null;
         };
         TagGroupPage: {
             items: components["schemas"]["TagSummary"][];
@@ -2599,6 +2768,8 @@ export interface operations {
                 cursor?: string;
                 libraryId?: number;
                 folderId?: number;
+                folders?: number[];
+                fileId?: number;
                 recursive?: boolean;
                 q?: string;
                 path?: string;
@@ -2653,6 +2824,8 @@ export interface operations {
                 cursor?: string;
                 libraryId?: number;
                 folderId?: number;
+                folders?: number[];
+                fileId?: number;
                 recursive?: boolean;
                 q?: string;
                 path?: string;
@@ -2812,6 +2985,7 @@ export interface operations {
                 cursor?: string;
                 sort?: string;
                 order?: string;
+                covers?: boolean;
             };
             header?: never;
             path?: never;
@@ -2837,6 +3011,8 @@ export interface operations {
                 cursor?: string;
                 libraryId?: number;
                 folderId?: number;
+                folders?: number[];
+                fileId?: number;
                 recursive?: boolean;
                 q?: string;
                 path?: string;
@@ -2912,6 +3088,8 @@ export interface operations {
                 cursor?: string;
                 libraryId?: number;
                 folderId?: number;
+                folders?: number[];
+                fileId?: number;
                 recursive?: boolean;
                 q?: string;
                 path?: string;
@@ -3447,6 +3625,150 @@ export interface operations {
             };
         };
     };
+    GetStorage: {
+        parameters: {
+            query: {
+                libraryId: number;
+                kind: string;
+                files: boolean;
+                bytes?: number;
+                id?: number;
+                folderId?: number;
+                direct?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoragePage"];
+                };
+            };
+        };
+    };
+    LatestDuplicateScan: {
+        parameters: {
+            query: {
+                libraryId: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateScan"][];
+                };
+            };
+        };
+    };
+    QueueDuplicateScan: {
+        parameters: {
+            query: {
+                libraryId: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateScan"];
+                };
+            };
+        };
+    };
+    ScanDuplicates: {
+        parameters: {
+            query: {
+                libraryId: number;
+                after: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanBatch"];
+                };
+            };
+        };
+    };
+    GetDuplicates: {
+        parameters: {
+            query: {
+                libraryId: number;
+                kind: string;
+                extra?: number;
+                hash?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateGroup"][];
+                };
+            };
+        };
+    };
+    CleanDuplicate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Cleanup"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileOperationAccepted"];
+                };
+            };
+        };
+    };
     GetRecentlyAddedComics: {
         parameters: {
             query?: never;
@@ -3836,9 +4158,64 @@ export interface operations {
     GetSearchSuggestions: {
         parameters: {
             query?: {
-                q?: string;
                 limit?: number;
+                cursor?: string;
+                libraryId?: number;
+                folderId?: number;
+                folders?: number[];
+                fileId?: number;
+                recursive?: boolean;
+                q?: string;
+                path?: string;
+                startsWith?: string;
+                endsWith?: string;
+                tag?: string[];
+                collectionTag?: string;
+                tagMode?: string;
+                tagged?: boolean;
                 mediaType?: string;
+                extension?: string[];
+                dateFrom?: string;
+                dateTo?: string;
+                minSizeBytes?: number;
+                maxSizeBytes?: number;
+                orientation?: string;
+                minWidth?: number;
+                width?: number;
+                minHeight?: number;
+                height?: number;
+                minAspectRatio?: number;
+                maxAspectRatio?: number;
+                preference?: string;
+                availability?: string;
+                sort?: string;
+                order?: string;
+                seed?: string;
+                groupBy?: string;
+                foldersOnly?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchSuggestion"][];
+                };
+            };
+        };
+    };
+    GetSearchSelection: {
+        parameters: {
+            query?: {
+                folders?: number[];
+                fileId?: number;
             };
             header?: never;
             path?: never;

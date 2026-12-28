@@ -106,7 +106,7 @@ public sealed class FolderMetadataTests
         long[] modified = [3, 6, 4, 5, 2];
         Assert.Equal(direction == "asc" ? name : [.. name.Reverse()], await AllAsync("name"));
         Assert.Equal(direction == "asc" ? modified : [.. modified.Reverse()], await AllAsync("modified"));
-        await Assert.ThrowsAsync<Luma.Server.Http.ApiRequestException>(() => browser.FoldersAsync(1, null, 2, null, default, "size", direction));
+        await Assert.ThrowsAsync<Luma.Server.Http.ApiRequestException>(() => browser.FoldersAsync(1, null, 2, null, default, "unsupported", direction));
     }
 
     [Fact]
@@ -147,17 +147,17 @@ public sealed class FolderMetadataTests
                 UPDATE Folders SET Hidden=1 WHERE Id=23;
                 """);
         }
-        var folders = (await SearchSuggestions.SuggestAsync(f.Database, "beach", 8, default)).Where(x => x.Kind == "folder").ToList();
+        var folders = (await SearchSuggestions.SuggestAsync(f.Database, "beach", 8, default, foldersOnly: true)).Where(x => x.Kind == "folder").ToList();
         // Names starting with the text first, then names containing it; the hidden folder is left out.
         Assert.Equal(["Beach trip", "Sunny beaches"], folders.Select(x => x.Label));
         Assert.Equal(("Photos / 2024", 21L, 1L), (folders[0].Detail, folders[0].Id, folders[0].LibraryId));
         Assert.Equal("Photos", folders[1].Detail);
         // The library root's key is empty and never offered, even for a two-letter prefix.
-        Assert.DoesNotContain(await SearchSuggestions.SuggestAsync(f.Database, "ph", 8, default), x => x.Kind == "folder");
+        Assert.DoesNotContain(await SearchSuggestions.SuggestAsync(f.Database, "ph", 8, default, foldersOnly: true), x => x.Kind == "folder");
     }
 
     [Fact]
-    public async Task The_folders_endpoint_accepts_the_modified_sort()
+    public async Task The_folders_endpoint_accepts_modified_and_size_sorts()
     {
         await using var f = await PipelineFixture.CreateAsync();
         await f.ScanAsync();
@@ -166,6 +166,7 @@ public sealed class FolderMetadataTests
             .UseSetting("Luma:Indexing:Libraries:0:Id", "1").UseSetting("Luma:Indexing:Libraries:0:Name", "Test").UseSetting("Luma:Indexing:Libraries:0:Path", f.Root.Path));
         using var client = host.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/folders?libraryId=1&sort=modified&order=desc")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/folders?libraryId=1&sort=size")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/folders?libraryId=1&sort=size")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/folders?libraryId=1&sort=unsupported")).StatusCode);
     }
 }

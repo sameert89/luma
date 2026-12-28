@@ -36,6 +36,7 @@ export function Gallery({
   scopeError,
   restoreScrollTop = 0,
   onScrollPosition,
+  locatedId,
   revealMediaId,
   onRevealComplete,
   onPullRefresh,
@@ -51,6 +52,7 @@ export function Gallery({
   scopeError?: Error | null
   restoreScrollTop?: number
   onScrollPosition?: (value: number) => void
+  locatedId?: number
   revealMediaId?: number | null
   onRevealComplete?: () => void
   onPullRefresh?: () => Promise<unknown> | void
@@ -240,19 +242,12 @@ export function Gallery({
     })
     return () => cancelAnimationFrame(frame)
   }, [revealMediaId, revealFound, gridRows, leadingHeight, rowHeight, scrollerRef, onScrollPosition, onRevealComplete])
-  // One indicator at a time. Checking the folder is the most specific thing that can be
-  // happening; otherwise the collection's first load speaks for an empty screen. A background
-  // refetch says nothing at all: its spinner used to flash over the grid every few seconds.
-  const folderIndexing = indexing.waiting
-  const firstLoad = !items.length && !folderIndexing && (query.isPending || scopePending)
-  const nothingToShow =
-    query.isSuccess &&
-    !items.length &&
-    !folderIndexing &&
-    !firstLoad &&
-    !indexing.error &&
-    !scopeError &&
-    !leadingContent
+  // A folder check can return 204 without ever starting a scan. Once the user can
+  // browse, background checks and preview progress belong in Background jobs.
+  const empty = !leadingContent && !items.length
+  const folderIndexing = empty && indexing.waiting
+  const firstLoad = empty && !folderIndexing && (query.isPending || scopePending || indexing.checking)
+  const nothingToShow = query.isSuccess && empty && !folderIndexing && !firstLoad && !indexing.error && !scopeError
   return (
     <div
       ref={scrollerRef}
@@ -385,9 +380,16 @@ export function Gallery({
                     className={`relative min-w-0 overflow-hidden rounded-md border ${selected.has(item.id) ? 'border-accent' : 'border-transparent'}`}
                     data-testid="media-cell"
                   >
+                    {item.id === locatedId && (
+                      <span
+                        aria-hidden="true"
+                        data-testid="located-media"
+                        className="pointer-events-none absolute inset-0 z-20 rounded-md border-4 border-accent ring-2 ring-inset ring-canvas"
+                      />
+                    )}
                     <button
                       data-media-id={item.id}
-                      className="block w-full text-left"
+                      className="block w-full text-left focus-visible:after:absolute focus-visible:after:inset-0 focus-visible:after:z-10 focus-visible:after:rounded-md focus-visible:after:border-2 focus-visible:after:border-accent focus-visible:after:pointer-events-none"
                       aria-label={t(selecting ? 'browse:gallery.select' : 'browse:gallery.open', {
                         value1: item.fileName,
                       })}

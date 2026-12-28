@@ -294,7 +294,7 @@ test('Flick follows a held touch between clips and reverses before release', asy
   const bounds = (await viewport.boundingBox())!
   const session = await page.context().newCDPSession(page)
   await session.send('Emulation.setTouchEmulationEnabled', { enabled: true })
-  const x = bounds.x + bounds.width * 0.5 // The centre keeps native navigation; the right quarter adjusts volume.
+  const x = bounds.x + bounds.width * 0.85 // A right-thumb swipe inside the former volume area should scroll.
   const y = bounds.y + bounds.height * 0.7
   await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 0 }] })
   for (let step = 1; step <= 5; step++) {
@@ -326,6 +326,37 @@ test('Flick follows a held touch between clips and reverses before release', asy
   await expect.poll(() => first.locator('video').evaluate((video, expected) => video === expected, original)).toBe(true)
   await expect(reels.locator('video[poster]')).toHaveCount(0)
   expect(await reels.locator('video').count()).toBeLessThanOrEqual(3)
+})
+
+test('a quick centre double click toggles Gallery video fullscreen only on desktop', async ({ page }, testInfo) => {
+  await page.goto('/?q=stage6-video')
+  await page.getByTestId('media-cell').first().click()
+  const video = page.getByRole('dialog').locator('video')
+  await video.evaluate(async player => {
+    player.loop = true
+    await player.play()
+  })
+  const fullscreen = () => page.evaluate(() => !!document.fullscreenElement)
+  const centre = async () => {
+    const box = (await video.boundingBox())!
+    return [box.x + box.width / 2, box.y + box.height / 2] as const
+  }
+  if (testInfo.project.name === 'mobile') {
+    const point = await centre()
+    await page.touchscreen.tap(...point)
+    await page.touchscreen.tap(...point)
+    await page.waitForTimeout(350)
+    expect(await fullscreen()).toBe(false)
+  } else {
+    await page.mouse.dblclick(...(await centre()))
+    await expect.poll(fullscreen).toBe(true)
+    await page.waitForTimeout(350)
+    await expect(video).toHaveJSProperty('paused', false)
+    await page.mouse.dblclick(...(await centre()))
+    await expect.poll(fullscreen).toBe(false)
+    await page.waitForTimeout(350)
+  }
+  await expect(video).toHaveJSProperty('paused', false)
 })
 
 test('fullscreen controls cover the bottom edge and fade after pointer activation without pausing', async ({
@@ -450,7 +481,7 @@ test('video arbitrary zoom preserves Fit and Fill, and mobile pinch stays on the
   await page.screenshot({ path: info.outputPath('video-zoom.png'), animations: 'disabled' })
 })
 
-test('Flick reserves the whole right quarter for touch volume without scrolling or seeking', async ({ page }) => {
+test('Flick reserves the rightmost tenth for touch volume without scrolling or seeking', async ({ page }) => {
   await page.goto('/flick?q=stage6&order=desc&mediaType=video')
   const reels = page.getByRole('region', { name: 'Flick', exact: true })
   const viewport = reels.getByTestId('reels-scroll')
@@ -477,7 +508,8 @@ test('Flick reserves the whole right quarter for touch volume without scrolling 
     }
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   }
-  // Test both the inner boundary (~76% of player width) and the outer edge.
+  expect(bounds.width / (await viewport.boundingBox())!.width).toBeCloseTo(0.1, 2)
+  // Check both ends of the narrower volume area.
   for (const fraction of [0.05, 0.5, 0.95]) {
     const before = await player.evaluate(video => video.volume)
     await swipe(fraction, true)

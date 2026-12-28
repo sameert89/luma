@@ -51,8 +51,8 @@ export function useFolderIndexing(folderId?: number) {
     }
   }, [client, checkpoint])
   return {
+    checking: !!folderId && start.isPending,
     waiting:
-      (!!folderId && start.isPending) ||
       (!!start.data?.id && scan.isPending) ||
       scan.data?.state === 'queued' ||
       scan.data?.state === 'running' ||

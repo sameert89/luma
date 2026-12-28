@@ -1,3 +1,5 @@
+import { flickFilters } from '../features/browse/flickFilters'
+import { bytes } from '../features/storage/chart'
 import { startUploadRecovery } from '../features/uploads/uploadQueue'
 import { clipboardSnapshot, subscribeClipboard } from '../features/files/clipboard'
 import { t } from '../lib/i18n'
@@ -15,6 +17,7 @@ import { SettingsSection } from '../components/ui/SettingsSection'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Bookmark,
+  ChartPie,
   Check,
   ChevronRight,
   CircleHelp,
@@ -68,14 +71,15 @@ import {
 } from '../features/browse/api'
 import packageJson from '../../package.json'
 
+const Storage = lazy(() => import('../features/storage/Storage'))
 const Panels = lazy(() => import('../features/panels/Panels').then(module => ({ default: module.Panels })))
 const Reels = lazy(() => import('../features/browse/Reels').then(module => ({ default: module.Reels })))
 
-type Section = 'library' | 'reels' | 'search' | 'collections' | 'settings' | 'help' | 'panels'
-const sections: Section[] = ['library', 'reels', 'search', 'collections', 'settings', 'help', 'panels']
+type Section = 'library' | 'reels' | 'search' | 'collections' | 'storage' | 'settings' | 'help' | 'panels'
+const sections: Section[] = ['library', 'reels', 'search', 'storage', 'collections', 'settings', 'help', 'panels']
 // Help is opened from another destination and returns to it; `from` keeps that across a refresh.
 type HelpOrigin = Exclude<Section, 'help'>
-const helpOrigins: HelpOrigin[] = ['library', 'reels', 'search', 'collections', 'settings']
+const helpOrigins: HelpOrigin[] = ['library', 'reels', 'search', 'storage', 'collections', 'settings']
 type HistorySnapshot = {
   filters?: Filters
   section?: Section
@@ -102,6 +106,7 @@ function readFilters(): Filters {
   const numeric = new Set([
     'libraryId',
     'folderId',
+    'fileId',
     'minSizeBytes',
     'maxSizeBytes',
     'minWidth',
@@ -115,13 +120,15 @@ function readFilters(): Filters {
   for (const [key, value] of params) {
     if (key === 'cursor' || key === 'limit' || key === 'media' || key === 'view' || key === 'from') continue
     result[key] =
-      key === 'tag' || key === 'extension'
-        ? params.getAll(key)
-        : numeric.has(key)
-          ? Number(value)
-          : key === 'recursive' || key === 'tagged'
-            ? value === 'true'
-            : value
+      key === 'folders'
+        ? params.getAll(key).map(Number)
+        : key === 'tag' || key === 'extension'
+          ? params.getAll(key)
+          : numeric.has(key)
+            ? Number(value)
+            : key === 'recursive' || key === 'tagged'
+              ? value === 'true'
+              : value
   }
   if (result.sort === 'shuffle' && !result.seed) result.seed = shuffleSeed()
   return result as Filters
@@ -140,13 +147,15 @@ function readSection(): Section {
           ? 'settings'
           : route === '/help'
             ? 'help'
-            : route === '/gallery/collections'
-              ? 'collections'
-              : route === '/gallery/search'
-                ? 'search'
-                : params.get('q')
+            : route === '/gallery/storage'
+              ? 'storage'
+              : route === '/gallery/collections'
+                ? 'collections'
+                : route === '/gallery/search'
                   ? 'search'
-                  : 'library'
+                  : params.get('q') || params.has('folders') || params.has('fileId')
+                    ? 'search'
+                    : 'library'
   return sections.find(section => section === view) ?? direct
 }
 
@@ -175,7 +184,9 @@ export function App() {
   const [persistedView] = useState(readPersistedView)
   const [filters, setFilters] = useState<Filters>(() => {
     const value = persistedView?.filters ?? readFilters()
-    return (persistedView?.section ?? readSection()) === 'reels' ? { mediaType: reelsMediaType, ...value } : value
+    if ((persistedView?.section ?? readSection()) !== 'reels') return value
+    const saved = persistedView || new URLSearchParams(location.search).get('view') === 'reels'
+    return flickFilters(saved ? value : { mediaType: reelsMediaType, ...value })
   })
   const [section, setSection] = useState<Section>(() => persistedView?.section ?? readSection())
   const [settingsOrigin, setSettingsOrigin] = useState<Experience>(
@@ -206,7 +217,7 @@ export function App() {
   useEffect(() => {
     if (section === 'reels') setExperience('flick')
     else if (section === 'panels') setExperience('panels')
-    else if (['library', 'search', 'collections'].includes(section)) setExperience('gallery')
+    else if (['library', 'search', 'storage', 'collections'].includes(section)) setExperience('gallery')
   }, [section])
   const gallerySnapshot = useRef(
     readExperience('gallery', {
@@ -219,7 +230,7 @@ export function App() {
     if (section === 'reels') {
       flickSnapshot.current = { filters, section }
       saveExperience('flick', flickSnapshot.current)
-    } else if (['library', 'search', 'collections'].includes(section)) {
+    } else if (['library', 'search', 'storage', 'collections'].includes(section)) {
       gallerySnapshot.current = { filters, section }
       saveExperience('gallery', gallerySnapshot.current)
     }
@@ -312,19 +323,36 @@ export function App() {
   })
   const library = libraries.data?.find(item => item.id === filters.libraryId)
   const folderOrder = filters.order ?? 'desc'
-  // Folders carry a name and their directory's modified time: date sorts order them by that time,
-  // every other sort (name, type, size, shuffle) by name. Both follow the selected direction.
-  const folderSort = (filters.sort ?? 'modified') === 'modified' || filters.sort === 'captured' ? 'modified' : 'name'
+  const folderSort =
+    filters.sort === 'size'
+      ? 'size'
+      : (filters.sort ?? 'modified') === 'modified' || filters.sort === 'captured'
+        ? 'modified'
+        : 'name'
+  const located =
+    section === 'library'
+      ? (window.history.state?.storageTarget as { id?: number; name: string; size: number } | undefined)
+      : undefined
+  // A root page can represent the entire library. Return its navigable cards before
+  // ranking thumbnails, and reuse both pages when coming back from a child folder.
+  const folderKey = ['folders', filters.libraryId, filters.folderId, folderCursor, folderSort, folderOrder]
+  const folderUrl = `/api/folders?${new URLSearchParams({ ...(filters.libraryId ? { libraryId: String(filters.libraryId) } : {}), ...(filters.folderId ? { parentId: String(filters.folderId) } : {}), ...(folderCursor ? { cursor: folderCursor } : {}), limit: '48', sort: folderSort, order: folderOrder })}`
+  const folderCache = { staleTime: 30_000, gcTime: 5 * 60_000 }
   const folders = useQuery({
-    queryKey: ['folders', filters.libraryId, filters.folderId, folderCursor, folderSort, folderOrder],
-    queryFn: ({ signal }) =>
-      request<FolderPage>(
-        `/api/folders?${new URLSearchParams({ ...(filters.libraryId ? { libraryId: String(filters.libraryId) } : {}), ...(filters.folderId ? { parentId: String(filters.folderId) } : {}), ...(folderCursor ? { cursor: folderCursor } : {}), limit: '48', sort: folderSort, order: folderOrder })}`,
-        signal,
-      ),
-    enabled: !!(filters.folderId || library?.rootFolderId),
-    gcTime: 0,
+    ...folderCache,
+    queryKey: folderKey,
+    queryFn: ({ signal }) => request<FolderPage>(`${folderUrl}&covers=false`, signal),
+    enabled: section !== 'storage' && !filters.folders?.length && !!(filters.folderId || library?.rootFolderId),
   })
+  const covers = useQuery({
+    ...folderCache,
+    queryKey: [...folderKey, 'covers', folders.data?.items.map(folder => folder.id)],
+    queryFn: ({ signal }) => request<FolderPage>(folderUrl, signal),
+    enabled: section === 'library' && !!folders.data?.items.length,
+    retry: 1,
+  })
+  // A scan can reorder siblings between requests. Never attach a cover by position.
+  const coversById = new Map(covers.data?.items.map(folder => [folder.id, folder.coverImages]))
   const [initialLibrary, setInitialLibrary] = useState<Library | null>(null)
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -377,6 +405,7 @@ export function App() {
     if (mediaId) params.set('media', String(mediaId))
     if (section === 'reels') params.set('view', 'reels')
     if (section === 'search') params.set('view', 'search')
+    if (section === 'storage') params.set('view', 'storage')
     if (section === 'collections') params.set('view', 'collections')
     if (section === 'settings') {
       params.set('view', 'settings')
@@ -413,8 +442,9 @@ export function App() {
       // Modal owns this traversal. Handling it here as page navigation would reopen a
       // viewer whose URL still contains its media marker while the close is settling.
       if (event.state?.lumaModal || activeRef.current || isModalHistoryClosing()) return
-      const value = event.state?.filters ?? readFilters()
       const target: Section = event.state?.section ?? readSection()
+      const restored = event.state?.filters ?? readFilters()
+      const value = target === 'reels' ? flickFilters(restored) : restored
       const urlId = Number(new URLSearchParams(window.location.search).get('media'))
       const mediaId =
         Number.isSafeInteger(event.state?.mediaId) && event.state.mediaId > 0
@@ -465,6 +495,8 @@ export function App() {
     return () => window.removeEventListener('popstate', back)
   }, [])
   function apply(value: Filters, target: Section = 'library', reelStart: number | null = null) {
+    if (target === 'library' && (value.folders?.length || value.fileId)) target = 'search'
+    if (target === 'reels') value = flickFilters(value)
     rememberScroll()
     destinationScroll(target, value)
     setReelsStart(reelStart)
@@ -488,7 +520,7 @@ export function App() {
     setSection(target)
     if (target === 'reels') setExperience('flick')
     else if (target === 'panels') setExperience('panels')
-    else if (['library', 'search', 'collections'].includes(target)) setExperience('gallery')
+    else if (['library', 'search', 'storage', 'collections'].includes(target)) setExperience('gallery')
   }
   function visitLibrary(item: Library) {
     if (!item.rootFolderId) {
@@ -523,13 +555,11 @@ export function App() {
     }
     setSearchFocusRequested(target === 'search')
     if (target === 'search' && section !== 'search') searchOrigin.current = 'search'
-    if (target === 'collections') apply({}, target)
+    if (target === 'storage') apply({ libraryId: filters.libraryId ?? libraryMemory.current.libraryId }, target)
+    else if (target === 'collections') apply({}, target)
     else if (target === 'reels') {
       const saved = flickSnapshot.current.filters
-      apply(
-        ungroupTags({ ...saved, ...reelsSortFields(reelsSort(), saved), mediaType: saved.mediaType ?? reelsMediaType }),
-        target,
-      )
+      apply({ ...saved, ...reelsSortFields(reelsSort(), saved) }, target)
     } else if (target === 'library' || target === 'search')
       apply(experience === 'flick' || experience === 'panels' ? gallerySnapshot.current.filters : filters, target)
     else {
@@ -574,38 +604,41 @@ export function App() {
     return () => cancelAnimationFrame(frame)
   }, [section, queryString(filters), restoreScrollTop])
 
+  // Typing replaces a previous keyword or exact file. Suggestions and Enter share
+  // the same remaining filters, including the current folder and its descendants.
+  const searchScope: Filters = {
+    ...filters,
+    q: undefined,
+    fileId: undefined,
+    recursive: section === 'library' && filters.folderId ? true : filters.recursive,
+  }
+  const suggestionParams = queryString(searchScope)
   function submitSearch() {
-    if (section === 'reels') {
-      apply({ ...filters, q: search.trim() || undefined, mediaType: 'video' }, 'reels')
-      return
-    }
     if (!search.trim()) {
       clearSearch()
       return
     }
     if (section === 'library') searchOrigin.current = 'library'
-    apply({ ...filters, q: search.trim(), recursive: filters.folderId ? true : undefined }, 'search')
+    apply({ ...searchScope, q: search.trim() }, section === 'reels' ? 'reels' : 'search')
   }
-  // Suggestions are library-wide: a tag shows everything with exactly that tag, a folder opens it,
-  // and a file opens that file over results for its name so the viewer can move on to similar names.
   function chooseSuggestion(suggestion: SearchSuggestion) {
-    if (section === 'reels') {
-      if (suggestion.kind === 'tag') apply({ mediaType: 'video', tag: [suggestion.label] }, 'reels')
-      else if (suggestion.kind === 'folder')
-        apply({ mediaType: 'video', libraryId: suggestion.libraryId ?? undefined, folderId: suggestion.id }, 'reels')
-      else apply({ mediaType: 'video', q: suggestion.label }, 'reels', suggestion.id)
-      return
-    }
     if (section === 'library') searchOrigin.current = 'library'
+    const target = section === 'reels' ? 'reels' : 'search'
     if (suggestion.kind === 'tag') {
-      apply({ tag: [suggestion.label] }, 'search')
+      apply(
+        { ...searchScope, tagged: undefined, tag: [...new Set([...(filters.tag ?? []), suggestion.label])] },
+        target,
+      )
       return
     }
     if (suggestion.kind === 'folder') {
-      apply({ libraryId: suggestion.libraryId ?? undefined, folderId: suggestion.id }, 'library')
+      const folder = { libraryId: suggestion.libraryId ?? undefined, folderId: suggestion.id }
+      if (section === 'reels') apply({ ...searchScope, folders: undefined, ...folder, recursive: true }, 'reels')
+      else apply(folder, 'library')
       return
     }
-    apply({ q: suggestion.label }, 'search')
+    apply({ ...searchScope, fileId: suggestion.id }, target, section === 'reels' ? suggestion.id : null)
+    if (section === 'reels') return
     void request<Media>(`/api/media/${suggestion.id}`)
       .then(item => openViewer(item))
       .catch(() => {
@@ -683,6 +716,7 @@ export function App() {
           const page = await request<FolderPage>(
             `/api/folders?${new URLSearchParams({
               parentId: String(folders.data.current.id),
+              covers: 'false',
               limit: String(Math.min(100, 500 - folderIds.size)),
               sort: folderSort,
               order: folderOrder,
@@ -751,7 +785,7 @@ export function App() {
   // Continues the viewer's current place in Reels: same scope and filters, limited to
   // media that moves, starting at this item.
   function watchOnReels(item: Media) {
-    const value = ungroupTags(filters)
+    const value = flickFilters(filters)
     const top = viewerScrollTop.current
     scrollPositions.current.set(scrollKey(section, filters), top)
     const returnParams = new URLSearchParams(queryString(filters))
@@ -815,6 +849,7 @@ export function App() {
   const navItems: NavigationItem[] = [
     { id: 'library', label: t('app:app.library'), icon: Images },
     { id: 'collections', label: t('app:app.collections'), icon: Bookmark },
+    { id: 'storage', label: t('app:storage.title'), icon: ChartPie },
   ]
   const galleryFilters: Filters = filters
   const showAllMedia = section === 'search' || (!home && !filters.libraryId)
@@ -860,7 +895,7 @@ export function App() {
               }
             >
               <AlbumCover
-                images={folder.coverImages}
+                images={coversById.get(folder.id) ?? folder.coverImages}
                 override={folder.coverOverride}
                 height="h-32 sm:h-36"
                 fallback={
@@ -965,8 +1000,8 @@ export function App() {
           onSuggestion={chooseSuggestion}
           searchRequested={searchFocusRequested}
           scope={`${section}:${queryString(filters)}`}
-          suggestionsUrl={section === 'reels' ? '/api/search/suggestions?mediaType=video' : undefined}
-          hideSearch={section === 'settings' || section === 'help'}
+          suggestionsUrl={suggestionParams ? '/api/search/suggestions?' + suggestionParams : undefined}
+          hideSearch={section === 'storage' || section === 'settings' || section === 'help'}
           onSettings={section !== 'settings' && section !== 'help' ? () => navigateSection('settings') : undefined}
           actions={
             section === 'settings' ? (
@@ -983,20 +1018,25 @@ export function App() {
             ) : showBackgroundJobs && section !== 'reels' && section !== 'help' ? (
               <BackgroundJobsButton
                 compact
-                libraryId={home ? undefined : (filters.libraryId ?? folders.data?.current.libraryId)}
+                libraryId={
+                  section === 'storage'
+                    ? (filters.libraryId ?? libraries.data?.[0]?.id)
+                    : home
+                      ? undefined
+                      : (filters.libraryId ?? folders.data?.current.libraryId)
+                }
               />
             ) : undefined
           }
         />
       )}
-      {filterRowVisible && section !== 'settings' && section !== 'help' && section !== 'panels' && (
-        <ActiveFilters
-          libraryName={library?.name}
-          folderName={folders.data?.current.name}
-          filters={filters}
-          onApply={value => apply(value, section)}
-        />
-      )}
+      {filterRowVisible &&
+        section !== 'storage' &&
+        section !== 'settings' &&
+        section !== 'help' &&
+        section !== 'panels' && (
+          <ActiveFilters libraryName={library?.name} filters={filters} onApply={value => apply(value, section)} />
+        )}
       <div className="flex min-h-0 flex-1">
         <aside
           hidden={section === 'reels' || section === 'panels'}
@@ -1139,10 +1179,51 @@ export function App() {
                 </div>
               </SettingsSection>
             </div>
+          ) : section === 'storage' ? (
+            <Suspense fallback={<LoaderCircle className="m-auto animate-spin" />}>
+              <Storage
+                libraries={libraries.data ?? []}
+                initialLibrary={filters.libraryId}
+                folderId={filters.folderId}
+                drill={(libraryId, folderId, kind) => {
+                  apply({ libraryId, folderId }, 'storage')
+                  window.history.replaceState(
+                    {
+                      ...window.history.state,
+                      storageView: { library: libraryId, kind, files: false, expanded: false, cursors: [] },
+                    },
+                    '',
+                  )
+                }}
+                switchLibrary={id => apply({ libraryId: id }, 'storage')}
+                restoreTop={restoreScrollTop}
+                open={openViewer}
+                locate={(libraryId, folderId, id, name, size) => {
+                  apply({ libraryId, folderId })
+                  setRevealMediaId(id ?? null)
+                  window.history.replaceState(
+                    { ...window.history.state, storageTarget: { id, name, size } },
+                    '',
+                    window.location.href,
+                  )
+                }}
+              />
+            </Suspense>
           ) : section === 'help' ? (
             <Help onBack={closeHelp} />
           ) : (
             <>
+              {located && (
+                <div className="flex shrink-0 items-center gap-3 border-b border-line bg-surface px-4 py-1 text-sm">
+                  <QuietButton compact onClick={() => window.history.back()}>
+                    {t('app:storage.back')}
+                  </QuietButton>
+                  <span className="min-w-0 flex-1 truncate" dir="auto" title={located.name}>
+                    {located.name.split('/').pop()}
+                  </span>
+                  <strong className="shrink-0 tabular-nums text-accent">{bytes(located.size)}</strong>
+                </div>
+              )}
               {section !== 'reels' && (
                 <div className="shrink-0 space-y-2 px-4 pb-2 pt-3 sm:px-6 sm:pb-3 sm:pt-4">
                   <div className="flex min-w-0 items-center gap-2">
@@ -1216,7 +1297,11 @@ export function App() {
                   {showGallery && (fileManaging || clipboard) && (
                     <FileToolbar
                       libraryId={filters.libraryId}
-                      folderId={filters.folderId ?? folders.data?.current.id ?? library?.rootFolderId ?? undefined}
+                      folderId={
+                        filters.folders?.length
+                          ? undefined
+                          : (filters.folderId ?? folders.data?.current.id ?? library?.rootFolderId ?? undefined)
+                      }
                       selected={selected}
                       selectedFolders={selectedFolders}
                       onClipboard={() => {
@@ -1396,10 +1481,13 @@ export function App() {
                       scopePending={
                         section === 'library' &&
                         (libraries.isPending ||
-                          (!!(filters.folderId || library?.rootFolderId) && (folders.isPending || folders.isFetching)))
+                          (!filters.folders?.length &&
+                            !!(filters.folderId || library?.rootFolderId) &&
+                            folders.isPending))
                       }
                       scopeError={section === 'library' ? folders.error : null}
                       restoreScrollTop={restoreScrollTop}
+                      locatedId={located?.id}
                       revealMediaId={revealMediaId}
                       onRevealComplete={finishReveal}
                       onScrollPosition={recordScroll}
@@ -1444,9 +1532,10 @@ export function App() {
         sheet
       >
         <FilterForm
+          flick={section === 'reels'}
           value={filters}
           onApply={value =>
-            apply(value, section === 'library' || section === 'search' || section === 'reels' ? section : 'search')
+            apply(value, section === 'reels' ? 'reels' : section === 'library' && !value.q ? 'library' : 'search')
           }
         />
       </Modal>
@@ -1468,7 +1557,11 @@ export function App() {
       {active && (
         <Viewer
           active={active}
-          filters={slideshowFilters ?? galleryFilters}
+          filters={
+            section === 'storage'
+              ? { libraryId: active.libraryId, folderId: active.folderId }
+              : (slideshowFilters ?? galleryFilters)
+          }
           startSlideshow={slideshowStart}
           onChange={item => {
             activeRef.current = item
@@ -1499,6 +1592,7 @@ export function App() {
             }
             if (
               section !== 'reels' &&
+              section !== 'storage' &&
               !slideshowFilters &&
               triggerId.current &&
               triggerId.current !== viewerStartId.current

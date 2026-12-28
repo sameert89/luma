@@ -113,6 +113,9 @@ public sealed class ScanWorker(Database database, IndexingOptions options, ILogg
             UPDATE Folders SET Missing=1 WHERE Id IN (
               SELECT a.DescendantId FROM Folders f INDEXED BY IX_Folders_Parent JOIN FolderAncestry a ON a.AncestorId=f.Id
               WHERE f.LibraryId=@LibraryId AND f.ParentId=@FolderId AND f.Missing=1 AND NOT @Recursive);
+            DELETE FROM StorageOthers WHERE {mediaScope} AND LastSeenScanId<>@Id
+              AND FolderId NOT IN ({Luma.Server.Features.Libraries.HiddenFolders.Descendants});
+            UPDATE Libraries SET StorageScanned=1 WHERE Id=@LibraryId AND @FolderId IS NULL;
             UPDATE Media {mediaIndex} SET Availability='missing' WHERE {mediaScope} AND LastSeenScanId<>@Id
               AND FolderId NOT IN ({Luma.Server.Features.Libraries.HiddenFolders.Descendants});
             UPDATE Media {mediaIndex} SET Availability='missing' WHERE Availability='present' AND FolderId IN ({missingFolders});
@@ -412,7 +415,18 @@ public sealed class ScanWorker(Database database, IndexingOptions options, ILogg
                     """, new { folderId, ticks = Media.SearchText.Ticks(entry.ModifiedAt) }, tx, cancellationToken: ct));
         }
         else if (!MediaFormats.TryGet(entry.RelativePath, out var format))
-            await db.ExecuteAsync(new CommandDefinition("UPDATE Scans SET Skipped=Skipped+1 WHERE Id=@Id", scan, tx, cancellationToken: ct));
+        {
+            var name = Path.GetFileName(entry.RelativePath);
+            var parent = entry.RelativePath[..(entry.RelativePath.Length - name.Length)].TrimEnd('/');
+            var folderId = await EnsureFolderAsync(db, tx, root, parent, scan.Id, ct, folders);
+            await db.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO StorageOthers(LibraryId,FolderId,FileName,NameKey,SizeBytes,LastSeenScanId)
+                VALUES(@libraryId,@folderId,@name,@key,@Size,@Id)
+                ON CONFLICT(FolderId,NameKey) DO UPDATE SET FileName=excluded.FileName,
+                  SizeBytes=excluded.SizeBytes,LastSeenScanId=excluded.LastSeenScanId;
+                UPDATE Scans SET Skipped=Skipped+1 WHERE Id=@Id;
+                """, new { libraryId = root.Id, folderId, name, key = root.Key(name), entry.Size, scan.Id }, tx, cancellationToken: ct));
+        }
         else
         {
             var folderPath = entry.RelativePath.Contains('/') ? entry.RelativePath[..entry.RelativePath.LastIndexOf('/')] : "";

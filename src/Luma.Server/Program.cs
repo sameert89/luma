@@ -1,3 +1,4 @@
+using Luma.Server.Features.Storage;
 using Luma.Server.Features.Settings;
 using Luma.Server.Data;
 using Luma.Server.Features.Panels;
@@ -44,6 +45,7 @@ builder.Services.AddSingleton<PanelSources>();
 builder.Services.AddSingleton<ComicPageContent>();
 builder.Services.AddSingleton<ComicProgress>();
 builder.Services.AddSingleton<ComicWorker>();
+builder.Services.AddSingleton<DuplicateScans>();
 builder.Services.AddSingleton<MigrationRunner>();
 builder.Services.AddSingleton<CursorSigner>();
 builder.Services.AddSingleton<MediaBrowser>();
@@ -70,6 +72,7 @@ builder.Services.AddSingleton<AutomaticLibraryRefresh>();
 if (Environment.GetEnvironmentVariable("LUMA_EXPORT_OPENAPI") != "1")
 {
     builder.Services.AddHostedService<FileStorageMonitor>();
+    builder.Services.AddHostedService(services => services.GetRequiredService<DuplicateScans>());
     builder.Services.AddHostedService(services => services.GetRequiredService<FileOperationWorker>());
     builder.Services.AddHostedService(services => services.GetRequiredService<ComicWorker>());
     builder.Services.AddHostedService(services => services.GetRequiredService<ScanWorker>());
@@ -104,6 +107,7 @@ api.MapMedia();
 api.MapPlayback();
 api.MapTasks();
 api.MapFileOperations();
+api.MapStorage();
 api.MapPanels();
 Luma.Server.Features.Uploads.UploadEndpoints.MapUploads(app);
 Luma.Server.Features.Captions.CaptionEndpoints.MapCaptions(app);

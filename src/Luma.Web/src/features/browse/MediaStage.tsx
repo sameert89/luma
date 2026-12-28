@@ -32,6 +32,7 @@ const fillKeys = { viewer: 'luma-viewer-fill', reels: 'luma-reels-fill' }
 
 // Reels gestures: the strip that holds the seek control, and how long a second tap may take.
 const seekStripHeight = 140
+const flickVolumePercent = 10
 const doubleTapMs = 280
 // Pressing and holding a playing video runs it at double speed until release.
 const holdMs = 450
@@ -137,6 +138,7 @@ export function MediaStage({
   const tapTimer = useRef(0)
   const lastTap = useRef(0)
   const centreTaps = useRef(0)
+  const desktopCentreClick = useRef(false)
   // A double-tap like is sent once a third tap can no longer turn it into a dislike.
   const pendingLike = useRef<{ timer: number; commit: () => void } | null>(null)
   const holdTimer = useRef(0)
@@ -374,16 +376,25 @@ export function MediaStage({
     // the centre likes on a double tap and dislikes on a triple tap.
     const x = (event.clientX - bounds.left) / bounds.width
     const side = !isVideo ? 0 : x < 1 / 3 ? -1 : x > 2 / 3 ? 1 : 0
+    const desktopClick =
+      isVideo &&
+      !reels &&
+      !side &&
+      event.pointerType === 'mouse' &&
+      event.button === 0 &&
+      window.matchMedia?.('(min-width: 640px) and (hover: hover) and (pointer: fine)').matches
     const now = Date.now()
     if (now - lastTap.current < doubleTapMs) {
       window.clearTimeout(tapTimer.current)
       if (side) {
+        desktopCentreClick.current = false
         skipBy(side * skipSeconds)
         lastTap.current = now
         return
       }
       centreTaps.current += 1
       if (!reels) {
+        if (desktopClick && desktopCentreClick.current) void fullscreen()
         lastTap.current = 0
         return
       }
@@ -411,6 +422,7 @@ export function MediaStage({
       return
     }
     lastTap.current = now
+    desktopCentreClick.current = !!desktopClick
     centreTaps.current = side ? 0 : 1
     // Hold the single-tap action until a second tap can no longer arrive, so liking or
     // skipping never pauses playback on its way through. When fullscreen controls were
@@ -697,13 +709,13 @@ export function MediaStage({
           pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
           gesture.current = { x: event.clientX, y: event.clientY, distance: 0 }
           const bounds = event.currentTarget.getBoundingClientRect()
-          // The right quarter is the volume lane in both players. Reels keeps vertical
-          // previous/next swipes everywhere else, so the gestures remain unambiguous.
+          // Leave room for right-thumb scrolling in Flick. Gallery keeps its wider volume area.
+          const volumeWidth = bounds.width * (reels ? flickVolumePercent / 100 : 0.25)
           if (
             isVideo &&
             pointers.current.size === 1 &&
             zoomRef.current === 1 &&
-            event.clientX > bounds.left + bounds.width * 0.75 &&
+            event.clientX > bounds.left + bounds.width - volumeWidth &&
             event.clientY < bounds.bottom - seekStripHeight
           )
             volumeSwipe.current = { y: event.clientY, volume, active: false }
@@ -902,12 +914,12 @@ export function MediaStage({
         )}
         {isVideo && reels && scrollNavigation && (
           // touch-action is decided at touch-down. This hit area reserves the same
-          // right quarter as the gesture handler before native scrolling can claim it.
+          // edge as the gesture handler before native scrolling can claim it.
           <div
             aria-hidden="true"
             data-volume-lane
-            className="absolute right-0 top-0 w-1/4 touch-none"
-            style={{ bottom: seekStripHeight }}
+            className="absolute right-0 top-0 touch-none"
+            style={{ bottom: seekStripHeight, width: `${flickVolumePercent}%` }}
           />
         )}
         {isVideo && volumeOverlay && (

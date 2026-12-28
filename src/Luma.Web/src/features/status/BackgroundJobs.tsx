@@ -50,7 +50,7 @@ export function BackgroundJobsButton({ libraryId, compact = false }: { libraryId
     )
     previous.current = new Map(tasks.data.map(task => [task.id, task.state]))
     if (changed)
-      for (const key of ['media', 'folders', 'libraries', 'trash', 'detail', 'neighbors'])
+      for (const key of ['media', 'folders', 'libraries', 'trash', 'detail', 'neighbors', 'storage'])
         void client.invalidateQueries({ queryKey: [key] })
   }, [client, tasks.data])
   const busy =
@@ -111,6 +111,6 @@ function useScanRefresh(libraryId?: number) {
   const checkpoint = scanCheckpoint(scan)
   useEffect(() => {
     if (!checkpoint) return
-    for (const key of ['media', 'folders', 'libraries']) void client.invalidateQueries({ queryKey: [key] })
+    for (const key of ['media', 'folders', 'libraries', 'storage']) void client.invalidateQueries({ queryKey: [key] })
   }, [client, checkpoint])
 }

@@ -77,6 +77,42 @@ async function visitGallery() {
 }
 
 describe('browsing shell', () => {
+  it('opens cached folder cards while cover selection and the on-open check are still pending', async () => {
+    browsingApi()
+    const fallback = vi.mocked(fetch).getMockImplementation()!
+    const root = { id: 1, libraryId: 1, name: 'Photos' }
+    const child = { id: 2, libraryId: 1, parentId: 1, name: 'Trips' }
+    let rootListings = 0
+    let coverRequests = 0
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      const url = String(input)
+      if (url.endsWith('/index')) return new Promise<Response>(() => {})
+      if (!url.startsWith('/api/folders?')) return fallback(input, init)
+      const params = new URLSearchParams(url.split('?')[1])
+      if (params.get('covers') !== 'false') {
+        coverRequests++
+        return new Promise<Response>(() => {})
+      }
+      const atRoot = params.get('parentId') === '1'
+      if (atRoot) rootListings++
+      return Promise.resolve(
+        Response.json(
+          atRoot ? { current: root, ancestors: [], items: [child] } : { current: child, ancestors: [root], items: [] },
+        ),
+      )
+    })
+    renderApp('/?libraryId=1&folderId=1')
+    const card = await screen.findByRole('button', { name: 'Open Trips' })
+    await waitFor(() => expect(coverRequests).toBe(1))
+    expect(screen.queryByText(/Checking this folder|Loading your collection/)).not.toBeInTheDocument()
+    await userEvent.click(card)
+    const breadcrumbs = await screen.findByRole('navigation', { name: 'Folder breadcrumb' })
+    await userEvent.click(within(breadcrumbs).getByRole('button', { name: 'Photos' }))
+    expect(await screen.findByRole('button', { name: 'Open Trips' })).toBeVisible()
+    expect(rootListings).toBe(1)
+    expect(screen.queryByText(/Checking this folder|Loading your collection/)).not.toBeInTheDocument()
+  })
+
   it('selects folders across pages and uses the entire folder card to toggle without navigating', async () => {
     browsingApi()
     const fallback = vi.mocked(fetch).getMockImplementation()!
@@ -149,7 +185,10 @@ describe('browsing shell', () => {
     browsingApi()
     renderApp()
     await userEvent.click(screen.getAllByRole('button', { name: 'Filters' })[0])
+    await userEvent.click(screen.getByText('Order and grouping'))
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sort by' }), 'shuffle')
+    expect(screen.getByRole('combobox', { name: 'Sort direction' })).toBeDisabled()
+    expect(screen.getByText(/Shuffle puts files/)).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
     const firstSeed = new URLSearchParams(window.location.search).get('seed')
     expect(firstSeed).toMatch(/^[0-9a-f]{32}$/)
@@ -192,6 +231,7 @@ describe('browsing shell', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Done selecting' }))
     await userEvent.click(screen.getAllByRole('button', { name: 'Filters' })[0])
     expect(screen.queryByRole('textbox', { name: 'Keyword' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByText('Order and grouping'))
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sort by' }), 'name')
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sort direction' }), 'asc')
     await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
@@ -223,6 +263,7 @@ describe('browsing shell', () => {
       screen.getAllByRole('button', { name: 'Search' }).find(button => button.textContent?.includes('Search'))!,
     )
     await userEvent.click(screen.getAllByRole('button', { name: 'Filters' })[0])
+    await userEvent.click(screen.getByText('Order and grouping'))
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sort by' }), 'name')
     await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
     expect(screen.queryByRole('heading', { name: 'Search your media' })).not.toBeInTheDocument()
@@ -388,7 +429,7 @@ describe('browsing shell', () => {
     await userEvent.type(screen.getByRole('combobox', { name: 'Search media' }), 'bea')
     await userEvent.click(await screen.findByRole('option', { name: /beach-sunset\.jpg/ }))
     expect(await screen.findByRole('dialog', { name: 'beach-sunset.jpg' })).toBeVisible()
-    expect(new URLSearchParams(window.location.search).get('q')).toBe('beach-sunset.jpg')
+    expect(new URLSearchParams(window.location.search).get('fileId')).toBe(String(photo.id))
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     await userEvent.type(screen.getByRole('combobox', { name: 'Search media' }), 'bea')
@@ -1391,7 +1432,7 @@ describe('folder actions', () => {
     expect(await within(dialog).findByRole('status')).toHaveTextContent('Added this scan to Background jobs.')
   })
 
-  it('orders folders by their date for date sorts and by name for every other sort', async () => {
+  it('orders folders by their date for date sorts by size for size sorts and by name otherwise', async () => {
     const fetch = folderApi()
     const folderSorts = () =>
       fetch.mock.calls
@@ -1404,7 +1445,7 @@ describe('folder actions', () => {
     expect(folderSorts().at(-1)).toBe('modified')
     for (const [sort, expected] of [
       ['name', 'name'],
-      ['size', 'name'],
+      ['size', 'size'],
       ['captured', 'modified'],
     ]) {
       window.history.replaceState(null, '', `/?libraryId=1&folderId=2&sort=${sort}`)

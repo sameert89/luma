@@ -1,3 +1,4 @@
+using Luma.Server.Features.Storage;
 using Dapper;
 using Luma.Server.Features.Files;
 using Luma.Server.Features.Uploads;
@@ -22,6 +23,7 @@ public static class TaskEndpoints
             await using var db = await database.OpenAsync(ct);
             using var tx = db.BeginTransaction();
             await db.ExecuteAsync(new CommandDefinition($"""
+                UPDATE DuplicateScans SET QueueDismissed=1 WHERE QueueDismissed=0 AND State NOT IN ('queued','running');
                 UPDATE ComicJobs SET QueueDismissed=1 WHERE State IN ('completed','failed','cancelled');
                 UPDATE UploadSessions SET QueueDismissed=1 WHERE State IN ('completed','cancelled');
                 UPDATE FileOperations SET QueueDismissed=1 WHERE State IN ('completed','cancelled') AND QueueDismissed=0;
@@ -50,14 +52,20 @@ public static class TaskEndpoints
                 return TypedResults.NoContent();
             }
             var (kind, key) = Parse(id);
-            var (table, finished) = kind == "scan" ? ("Scans", ScanFinished) : kind == "comic" ? ("ComicJobs", "State IN ('completed','failed','cancelled')") : ("MetadataJobs", MetadataFinished);
+            var (table, finished) = kind switch
+            {
+                "duplicate" => ("DuplicateScans", "State NOT IN ('queued','running')"),
+                "scan" => ("Scans", ScanFinished),
+                "comic" => ("ComicJobs", "State IN ('completed','failed','cancelled')"),
+                _ => ("MetadataJobs", MetadataFinished)
+            };
             await using var db = await database.OpenAsync(ct);
             if (!await db.ExecuteScalarAsync<bool>(new CommandDefinition($"SELECT EXISTS(SELECT 1 FROM {table} WHERE Id=@key)", new { key }, cancellationToken: ct))) throw ApiRequestException.Missing();
             if (await db.ExecuteAsync(new CommandDefinition($"UPDATE {table} SET QueueDismissed=1 WHERE Id=@key AND {finished}", new { key }, cancellationToken: ct)) == 0)
                 throw new ApiRequestException(409, "conflict", "Only finished tasks can be cleared. Cancel it first.");
             return TypedResults.NoContent();
         }).WithName("ClearBackgroundTask");
-        app.MapPost("/api/tasks/{id}/cancel", async (string id, MetadataJobs jobs, Database database, FileOperations operations, UploadSessions uploads, MutationAccess access, HttpContext context, CancellationToken ct) =>
+        app.MapPost("/api/tasks/{id}/cancel", async (string id, DuplicateScans duplicates, MetadataJobs jobs, Database database, FileOperations operations, UploadSessions uploads, MutationAccess access, HttpContext context, CancellationToken ct) =>
         {
             if (id.StartsWith("upload-", StringComparison.Ordinal))
             {
@@ -72,6 +80,12 @@ public static class TaskEndpoints
                 return Results.NoContent();
             }
             var (kind, key) = Parse(id);
+            if (kind == "duplicate")
+            {
+                MutationAccess.CheckOrigin(context.Request);
+                await duplicates.CancelAsync(key, ct);
+                return Results.NoContent();
+            }
             if (kind == "comic")
             {
                 MutationAccess.CheckOrigin(context.Request);
@@ -84,9 +98,14 @@ public static class TaskEndpoints
             return Results.Accepted($"/api/jobs/{key}", new JobAccepted(key));
         }).WithName("CancelBackgroundTask");
         // Queue again always creates a new task; the old record stays terminal and leaves the list.
-        app.MapPost("/api/tasks/{id}/queue", async (string id, Database database, MetadataJobs jobs, ScanWorker worker, ComicLibrary comics, MutationAccess access, HttpContext context, CancellationToken ct) =>
+        app.MapPost("/api/tasks/{id}/queue", async (string id, DuplicateScans duplicates, Database database, MetadataJobs jobs, ScanWorker worker, ComicLibrary comics, MutationAccess access, HttpContext context, CancellationToken ct) =>
         {
             var (kind, key) = Parse(id);
+            if (kind == "duplicate")
+            {
+                MutationAccess.CheckOrigin(context.Request);
+                return Results.Accepted(value: await duplicates.QueueAsync(0, ct, key));
+            }
             if (kind == "comic")
             {
                 MutationAccess.CheckOrigin(context.Request);
@@ -147,6 +166,10 @@ public static class TaskEndpoints
                 FROM (SELECT * FROM UploadSessions WHERE QueueDismissed=0 ORDER BY CreatedAt DESC LIMIT 50) u
                 LEFT JOIN FileOperations o ON o.Id=u.OperationId
                 UNION ALL
+                SELECT 'duplicate-'||d.Id,'duplicates',d.State,d.CreatedAt,d.Processed,d.Skipped,0,l.Name
+                FROM (SELECT * FROM DuplicateScans WHERE QueueDismissed=0 ORDER BY Id DESC LIMIT 50) d
+                JOIN Libraries l ON l.Id=d.LibraryId
+                UNION ALL
                 SELECT 'comic-'||Id,'comics',State,CreatedAt,Processed,Failed,0,COALESCE(Source,'Comic archive discovery')
                 FROM (SELECT * FROM ComicJobs WHERE QueueDismissed=0 ORDER BY Id DESC LIMIT 50)
                 ORDER BY CreatedAt DESC LIMIT 100
@@ -169,7 +192,7 @@ public static class TaskEndpoints
     private static (string Kind, long Id) Parse(string id)
     {
         var parts = id.Split('-');
-        if (parts.Length != 2 || parts[0] is not ("scan" or "metadata" or "comic") || !long.TryParse(parts[1], out var key) || key <= 0) throw ApiRequestException.Invalid();
+        if (parts.Length != 2 || parts[0] is not ("scan" or "metadata" or "comic" or "duplicate") || !long.TryParse(parts[1], out var key) || key <= 0) throw ApiRequestException.Invalid();
         return (parts[0], key);
     }
 }

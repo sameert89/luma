@@ -48,8 +48,8 @@ public static class MediaEndpoints
             .Produces<ApiProblem>(400, "application/problem+json").Produces<ApiProblem>(404, "application/problem+json");
         app.MapGet("/api/folders/hidden", async (LibraryBrowser browser, CancellationToken ct) => TypedResults.Ok(await browser.HiddenAsync(ct))).WithName("GetHiddenFolders");
         app.MapGet("/api/libraries", async (LibraryBrowser browser, CancellationToken ct) => TypedResults.Ok(await browser.LibrariesAsync(ct))).WithName("GetLibraries");
-        app.MapGet("/api/folders", async (long? libraryId, long? parentId, int? limit, string? cursor, string? sort, string? order, LibraryBrowser browser, CancellationToken ct) =>
-            TypedResults.Ok(await browser.FoldersAsync(libraryId, parentId, limit, cursor, ct, sort, order))).WithName("GetFolders");
+        app.MapGet("/api/folders", async (long? libraryId, long? parentId, int? limit, string? cursor, string? sort, string? order, bool? covers, LibraryBrowser browser, CancellationToken ct) =>
+            TypedResults.Ok(await browser.FoldersAsync(libraryId, parentId, limit, cursor, ct, sort, order, covers ?? true))).WithName("GetFolders");
         app.MapGet("/api/media", async ([AsParameters] MediaQuery query, HttpContext context, MediaBrowser browser, CancellationToken ct) =>
             TypedResults.Ok(await browser.ListAsync(query.Normalize(context.Request.Query), ct))).WithName("GetMedia");
         app.MapGet("/api/media/{id:long}", async (long id, MediaBrowser browser, CancellationToken ct) => TypedResults.Ok(await browser.DetailAsync(id, ct))).WithName("GetMediaDetail");

@@ -12,6 +12,7 @@ import type { components } from '../../lib/api/generated'
 type Task = components['schemas']['BackgroundTask']
 
 const kindLabels: Record<string, string> = {
+  duplicates: t('app:storage.duplicates'),
   indexing: t('status:taskQueue.indexing'),
   upload: t('status:taskQueue.upload'),
   comics: t('status:taskQueue.comicDiscovery'),
@@ -59,6 +60,7 @@ const canQueueAgain = (task: Task) => ['cancelled', 'failed', 'interrupted'].inc
 const label = (task: Task) => kindLabels[task.kind] ?? task.kind
 
 function progress(task: Task) {
+  if (task.kind === 'duplicates') return t('app:storage.progress', { checked: task.processed, skipped: task.failed })
   if (task.kind === 'upload')
     return t('status:taskQueue.bytesUploadedBytesRemaining', {
       value1: task.processed.toLocaleString(),
@@ -85,7 +87,7 @@ function progress(task: Task) {
 
 const refresh = (client: QueryClient) =>
   Promise.all(
-    ['tasks', 'indexing', 'scan', 'media', 'folders', 'libraries', 'metadata-job'].map(key =>
+    ['tasks', 'duplicate-scan', 'indexing', 'scan', 'media', 'folders', 'libraries', 'metadata-job'].map(key =>
       client.invalidateQueries({ queryKey: [key] }),
     ),
   )

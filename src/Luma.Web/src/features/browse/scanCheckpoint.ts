@@ -19,8 +19,10 @@ export const scanRefreshItems = 250
  */
 export function scanCheckpoint(scan?: Scan): string | null {
   if (!scan) return null
-  const settled = scan.state !== 'queued' && scan.state !== 'running'
+  // Discovery can be complete while the thumbnail workers are still draining the queue.
+  const preparing = scan.state === 'completed' && scan.pending + scan.processing > 0
+  const settled = scan.state !== 'queued' && scan.state !== 'running' && !preparing
   // A settled scan reports its exact counts, so the last batch is never rounded away.
   const batch = (value: number) => (settled ? value : Math.floor(value / scanRefreshItems))
-  return `${scan.id}:${scan.state}:${batch(scan.discovered)}:${batch(scan.ready)}`
+  return `${scan.id}:${preparing ? 'preparing' : scan.state}:${batch(scan.discovered)}:${batch(scan.ready)}`
 }

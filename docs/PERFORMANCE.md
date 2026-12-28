@@ -40,6 +40,12 @@ Gallery keeps its current single-stage swipe navigation. Native sliding itself i
 
 ## Folder cover candidates
 
+Gallery first fetches the requested page with `covers=false`. Folder names and
+navigation are usable before the second request ranks any media. The two responses
+are matched by folder ID because a scan can change the page order between them.
+Recent pages stay in the client cache for five minutes. Returning within 30 seconds
+reuses a fresh page unless a scan, edit or explicit refresh invalidated it.
+
 A folder shows up to five covers drawn from everything beneath it, newest first.
 Proving that a file can actually be shown means a lookup into `CacheEntries` for
 its thumbnail, and that lookup costs one probe per candidate.
@@ -49,6 +55,13 @@ a 207k-item library, one page of 48 folders visited and sorted **121,207** media
 rows, and probed the cache for each, to light up 240 thumbnails — around 85% of
 what the page cost. The listing therefore narrows to the newest `CoverWindow`
 files per folder by index order first, and only then resolves their thumbnails.
+
+Seeking the newest 32 IDs per descendant still left a random Media row read
+for every candidate to retrieve its timestamp. Instead, use the key at offset
+32 as the exclusive cutoff in each descendant. Both the cutoff and the ranking
+read only `IX_Media_ReadyFolderCover`. Check the query plan for covering index
+searches on both aliases. Only the 32 newest candidates across the visible
+subtree need Media rows for revisions and cache lookups.
 
 The window is wider than the five covers shown so that files whose thumbnail has
 been evicted are passed over rather than leaving a folder short. Widening it
@@ -110,7 +123,8 @@ keeps the cache size, and the endpoint reads a handful of rows.
 Refreshing on every report was the other half: folder tiles are the most expensive thing the server
 draws, and rebuilding them every three seconds competed with the scan's own reads and writes. The
 client now refreshes per batch of work (`scanRefreshItems`), plus immediately when a scan starts or
-settles, so a scan's refresh cost is proportional to what it found rather than to how long it ran.
+settles, including the period after discovery completes while previews are still being prepared.
+The last worker finishing triggers a final refresh even for a partial batch.
 
 Measured on a 207k-item install, folder listings during a scan went from 52-64 seconds to the
 ~1 second they take when the server is quiet.

@@ -17,7 +17,9 @@ All predicates combine with AND, except alternatives within a repeated field. Un
 | Parameter | Meaning |
 | --- | --- |
 | libraryId, folderId | Optional root/folder ID; folder must belong to specified root |
-| recursive | False by default for a folder; without folder, query all selected roots |
+| folders | Repeat up to 50 positive folder IDs to include files from any of them. Omit folderId when using folders. libraryId still limits results. |
+| fileId | Match a single indexed file by ID, even when names repeat. Other filters still apply. |
+| recursive | Include descendants of each selected folder. Defaults to false. Overlapping folders return each match once before grouping. |
 | q | Whitespace-separated partial words, maximum 200 characters. Every word must occur in the normalized filename, root-relative path or assigned tags, in any order; punctuation remains literal. No typo correction |
 | path | Literal substring of stored root-relative path, never a source read |
 | startsWith, endsWith | Literal filename prefix/suffix, maximum 200 characters |
@@ -161,9 +163,15 @@ The UI stores the open media ID as `media` and Reels presentation as `view=reels
 
 When `POST /api/folders/{id}/index` finds the folder already indexed (204) and the library's mode is not `none`, it also queues a direct-only automatic tag import for the folder if any present media directly inside has never been attempted by an import with at least the library's sidecar setting (no `MetadataRevisions` row and no `MetadataJobItems` row from such an import; migration 0019 indexes `MetadataJobItems(MediaId)` for this check). It queues nothing when a queued/running import already covers the folder, and skips silently when the metadata queue is full instead of returning 429. This fills in tags for folders indexed while the library imported none, or whose scan's metadata stage was cancelled.
 
-`GET /api/search/suggestions?q=&limit=` (limit 1–20, default 8) returns `[{kind,label,id,detail,libraryId}]`: up to four `tag` completions by prefix on the tag key (only tags that label media), up to three `folder` completions (prefix on `IX_Folders_Name`, then from three characters substring over at most 200 `FolderSearch` trigram candidates; `detail` is the library and parent path, `libraryId` is set; library roots and hidden folders are excluded), then `file` completions by indexed name prefix and, from three characters, by name substring over at most 200 trigram-index candidates. `detail` is a file's folder path. Missing media and hidden folders are excluded; no directory enumeration or file access occurs. Empty `q` returns `[]`; `q` over 200 characters or an out-of-range limit returns 400.
+`GET /api/search/suggestions?q=&limit=` (limit 1–20, default 8) returns `[{kind,label,id,detail,libraryId}]`: up to four `tag` completions by prefix on the tag key (only tags that label media), up to three `folder` completions (prefix on `IX_Folders_Name`, then from three characters substring over at most 200 `FolderSearch` trigram candidates; `detail` is the library and parent path, `libraryId` is set; library roots and hidden folders are excluded), then `file` completions by indexed name prefix and, from three characters, by name substring over at most 200 trigram-index candidates. `detail` is a file's folder path. Suggestions use the media query filters, including folder scope and availability. Typing replaces any exact file selection. Hidden folders are excluded. An empty `q` normally returns `[]`. A query longer than 200 characters or a limit outside the allowed range returns 400.
+
+Use `foldersOnly=true` for the folder picker. It accepts an empty search, respects `libraryId` and excludes folders already listed in `folders`. It can suggest folders outside the current search.
+
+`GET /api/search/selection?folders=12&folders=18&fileId=34` resolves selected IDs in a single indexed lookup. Folder labels include the library and relative path. File labels use the file name and include the full library-relative location in `detail`. Both parameters are optional. Hidden folders and disabled libraries are excluded. Neither search endpoint reads the original files.
 
 Every mutating API request is an interactive write. Background workers (indexing, preview publishing, metadata jobs, presence checks) keep each write transaction short, do file and metadata work outside it, and defer their next transaction while an interactive write is waiting. An interactive write that still finds the database locked is retried with short bounded backoff (50/150/400 ms) before the 503 `database_busy` problem is returned; the web client retries that response twice more before showing an error.
+
+`GET /api/folders` includes covers by default. Pass `covers=false` to skip thumbnail selection while retaining the same folder IDs, visibility, manual cover flags, order and cursors. Gallery uses this for navigation and loads covers separately.
 
 Folder sorting: `GET /api/folders` accepts optional `sort=id|name` and `order=asc|desc`.
 Omitting both retains the existing ID-ascending API contract. `sort=modified` (migration 0018) orders by the directory's own modified time, which scans record from the traversal that already lists each directory (no extra file access). Folders not yet rescanned carry the newest direct file's time instead, and 0 when that is unknown. Name sorting now uses a stored natural sort key (`SortKey`: case and accent insensitive, digit runs by value) on `IX_Folders_Parent_Sort`; modified sorting uses `IX_Folders_Parent_Modified`. Name cursors issued before migration 0018 are rejected with `invalid_cursor`. The UI requests `modified` for the date sorts (modified, captured) and `name` for every other media sort. Name sorting uses SQLite
@@ -333,3 +341,7 @@ still fail discovery. Reader canvases adapt to CSS size, device pixel ratio and
 zoom, capped at eight million pixels / 6144 pixels per edge. Resize/zoom renders
 are debounced, cancelled and serialized per visible page; virtual pages release
 their canvases and PDF.js resources on exit.
+
+### Duplicate scans
+
+`POST /api/storage/duplicate-scan?libraryId=1` returns 202 and the new or already active job for that library. `GET` on the same URL returns an empty array or the latest job, even after dismissal. Processed counts candidates checked in this run, including skipped files. Use the existing task actions with `duplicate-{id}` to cancel, retry or clear. The older `POST /api/storage/scan` remains available for single-page clients.

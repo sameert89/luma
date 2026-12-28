@@ -174,6 +174,7 @@ test('Flick restores its own filters when switching applications', async ({ page
   await page.getByRole('button', { name: 'Filters', exact: true }).click()
   const sheet = page.getByRole('dialog', { name: 'Filters and sorting' })
   await sheet.getByLabel('Media type').selectOption('image')
+  await page.getByRole('dialog').locator('summary').getByText('Order and grouping', { exact: true }).click()
   await sheet.getByLabel('Sort direction').selectOption('asc')
   await sheet.getByRole('button', { name: 'Apply filters' }).click()
   await expect(page).toHaveURL(/mediaType=image/)

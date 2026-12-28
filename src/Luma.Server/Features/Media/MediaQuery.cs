@@ -12,6 +12,8 @@ public sealed record MediaQuery
     [FromQuery(Name = "cursor")] public string? Cursor { get; init; }
     [FromQuery(Name = "libraryId")] public long? LibraryId { get; init; }
     [FromQuery(Name = "folderId")] public long? FolderId { get; init; }
+    [FromQuery(Name = "folders")] public long[]? Folders { get; init; }
+    [FromQuery(Name = "fileId")] public long? FileId { get; init; }
     [FromQuery(Name = "recursive")] public bool? Recursive { get; init; }
     [FromQuery(Name = "q")] public string? Q { get; init; }
     [FromQuery(Name = "path")] public string? Path { get; init; }
@@ -44,8 +46,10 @@ public sealed record MediaQuery
     public MediaQuery Normalize(IQueryCollection? parameters = null)
     {
         var names = typeof(MediaQuery).GetProperties().Select(x => x.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (parameters is not null && parameters.Any(x => !names.Contains(x.Key) || (x.Value.Count > 1 && x.Key is not ("tag" or "extension"))))
+        if (parameters is not null && parameters.Any(x => !names.Contains(x.Key) || (x.Value.Count > 1 && x.Key is not ("tag" or "extension" or "folders"))))
             throw ApiRequestException.Invalid("Unknown or repeated query parameter.");
+        if (FileId <= 0 || Folders is { Length: > 0 } && (FolderId.HasValue || Folders.Length > 50 || Folders.Any(id => id <= 0)))
+            throw ApiRequestException.Invalid("Check the selected folders and file.");
         if (Limit is < 1 or > 200 || LibraryId <= 0 || FolderId <= 0 || MinSizeBytes < 0 || MaxSizeBytes < 0
             || MinSizeBytes > MaxSizeBytes || MinWidth <= 0 || MinHeight <= 0 || Width <= 0 || Height <= 0
             || Width < MinWidth || Height < MinHeight || Tagged == false && (Tag?.Length > 0 || !string.IsNullOrWhiteSpace(CollectionTag)))
@@ -79,6 +83,7 @@ public sealed record MediaQuery
         return this with
         {
             Limit = Limit ?? 60,
+            Folders = Folders?.Distinct().Order().ToArray() ?? [],
             Q = Text(Q),
             Path = Text(Path),
             StartsWith = Text(StartsWith),
@@ -111,6 +116,13 @@ public sealed record MediaQuery
         if (Availability != "all") Add("m.Availability=@availability", "availability", Availability);
         Add("m.LibraryId=@libraryId", "libraryId", LibraryId);
         Add(Recursive == true ? "m.FolderId IN (SELECT DescendantId FROM FolderAncestry WHERE AncestorId=@folderId)" : "m.FolderId=@folderId", "folderId", FolderId);
+        Add("m.Id=@fileId", "fileId", FileId);
+        if (Folders is { Length: > 0 })
+        {
+            const string selected = "SELECT value FROM json_each(@folders)";
+            var ids = Recursive == true ? $"SELECT DescendantId FROM FolderAncestry WHERE AncestorId IN ({selected})" : selected;
+            Add($"m.FolderId IN ({ids})", "folders", JsonSerializer.Serialize(Folders));
+        }
         // A library removed from the configuration keeps its rows but is gone from every view.
         conditions.Add("m.LibraryId IN (SELECT Id FROM Libraries WHERE Enabled=1)");
         // Hidden folders drop out of every view, including their descendants.

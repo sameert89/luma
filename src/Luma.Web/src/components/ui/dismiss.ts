@@ -13,8 +13,17 @@ export function swallowNextClick() {
   const swallow = (event: MouseEvent) => {
     event.stopPropagation()
     event.preventDefault()
-    window.clearTimeout(timer)
+    cancel()
   }
-  const timer = window.setTimeout(() => window.removeEventListener('click', swallow, true), 500)
+  // Removing the target can cancel the original click entirely. Never swallow a new gesture.
+  function cancel() {
+    window.clearTimeout(timer)
+    window.removeEventListener('click', swallow, true)
+    window.removeEventListener('pointerdown', cancel, true)
+    window.removeEventListener('keydown', cancel, true)
+  }
+  const timer = window.setTimeout(cancel, 500)
+  window.addEventListener('pointerdown', cancel, { capture: true, once: true })
+  window.addEventListener('keydown', cancel, { capture: true, once: true })
   window.addEventListener('click', swallow, { capture: true, once: true })
 }
