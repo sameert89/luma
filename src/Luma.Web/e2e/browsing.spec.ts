@@ -38,14 +38,14 @@ test('phone search is collapsed until clicked, groups actions on the right, and 
   const initialHeight = (await header.boundingBox())!.height
   const open = page.getByRole('button', { name: 'Open search', exact: true })
   const filters = page.getByRole('button', { name: 'Filters', exact: true })
-  const settings = page.getByRole('button', { name: 'Settings', exact: true })
+  const settings = page.getByRole('button', { name: 'User profile', exact: true })
   const a = (await open.boundingBox())!,
     b = (await filters.boundingBox())!,
     c = (await settings.boundingBox())!
   expect(a.y).toBe(b.y)
   expect(b.y).toBe(c.y)
   expect(b.x - a.x).toBeLessThan(60)
-  expect(c.x - b.x).toBeLessThan(60)
+  expect(c.x - b.x).toBeLessThan(120)
   await open.click()
   await expect(page.getByRole('combobox', { name: 'Search media' })).toBeFocused()
   expect((await header.boundingBox())!.height).toBe(initialHeight)
@@ -88,6 +88,7 @@ test('phone search is collapsed until clicked, groups actions on the right, and 
   await openHeaderSearch(page)
   await expect(search).toBeVisible()
   await page.getByRole('button', { name: 'Close search', exact: true }).click()
+  await page.getByRole('button', { name: 'User profile', exact: true }).click()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await expect(page.getByRole('search')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveCount(0)
@@ -95,6 +96,7 @@ test('phone search is collapsed until clicked, groups actions on the right, and 
 })
 
 test('previews distinct light and dark themes and scrolls settings clear of navigation', async ({ page }, testInfo) => {
+  await page.getByRole('button', { name: 'User profile', exact: true }).click()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const settings = page.getByRole('region', { name: 'Theme settings' })
   for (const [name, theme] of [
@@ -121,6 +123,7 @@ test('previews distinct light and dark themes and scrolls settings clear of navi
         animations: 'disabled',
         path: `test-results/gallery-${theme}-${testInfo.project.name}.png`,
       })
+      await page.getByRole('button', { name: 'User profile', exact: true }).click()
       await page.getByRole('button', { name: 'Settings', exact: true }).click()
     }
   }
@@ -208,6 +211,7 @@ test('Collections favourites clear browse filters and keeps a persisted like acr
   await expect(saved).toBeVisible()
   await (await galleryAction(page, 'Refresh collection')).click()
   await expect(saved).toBeVisible()
+  await page.getByRole('button', { name: 'User profile', exact: true }).click()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await nav.getByRole('button', { name: 'Collections', exact: true }).click()
   await page.getByRole('button', { name: 'Open favourites', exact: true }).click()
@@ -501,4 +505,24 @@ test('combines suggested folders and tags and keeps the scope on reload', async 
   await expect(page.getByTestId('media-cell').first()).toBeVisible()
   await page.getByRole('button', { name: 'Remove folder Sample library / Trips' }).click()
   await expect(page).not.toHaveURL(/folders=/)
+})
+
+test('details view persists and keeps filenames, metadata and viewer actions available', async ({ page }) => {
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0)
+  const profile = page.getByRole('button', { name: 'User profile', exact: true })
+  await expect(profile.locator('svg')).toBeVisible()
+  await page.getByRole('button', { name: 'Details view', exact: true }).click()
+  const row = page.getByTestId('media-cell').first()
+  await expect(row).toBeVisible()
+  const item = row.locator('button[data-media-id]')
+  const name = (await item.getAttribute('aria-label'))!.replace(/^Open /, '')
+  await expect(row.getByText(name, { exact: true })).toBeVisible()
+  await expect(row.locator('[title]').first()).toHaveAttribute('title', name)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Thumbnail view', exact: true })).toBeVisible()
+  await page.getByTestId('media-cell').first().locator('button[data-media-id]').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Thumbnail view', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Details view', exact: true })).toBeVisible()
 })

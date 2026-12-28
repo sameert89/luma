@@ -29,6 +29,7 @@ if (args.FirstOrDefault() == "--process-image")
 }
 
 var builder = WebApplication.CreateBuilder(args);
+var useProxyHeaders = ProxyHeaders.Configure(builder);
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
@@ -90,10 +91,11 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
 var app = builder.Build();
+if (useProxyHeaders) app.UseForwardedHeaders();
+ProxyHeaders.Log(app);
 app.UseSlowRequestLog();
 app.UseExceptionHandler();
-// Opt-in for deployments that terminate TLS in Kestrel (see README.md). Proxies that
-// terminate TLS themselves should set ASPNETCORE_FORWARDEDHEADERS_ENABLED=true instead.
+// Opt-in for deployments that terminate TLS in Kestrel (see README.md).
 if (app.Configuration.GetValue<bool>("Luma:Https:RedirectHttp")) app.UseHttpsRedirection();
 app.UseStatusCodePages(async context =>
 {

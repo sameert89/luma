@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { CircleUserRound, LockKeyhole, LogOut, Settings } from 'lucide-react'
+import { LockKeyhole, LogOut, Settings } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Checkbox, Field, IconButton, Input, QuietButton } from '../../components/ui/Controls'
 import { Modal } from '../../components/ui/Modal'
@@ -12,7 +12,7 @@ import { errorMessage, request } from '../browse/api'
 
 type Profile = components['schemas']['AdminProfile']
 type AuthContextValue = { profile: Profile; refresh: () => Promise<void>; logout: () => Promise<void> }
-const AuthContext = createContext<AuthContextValue | null>(null)
+export const AuthContext = createContext<AuthContextValue | null>(null)
 export const useAuth = () => useContext(AuthContext)
 
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -278,6 +278,31 @@ function SignIn({ setup, onSuccess }: { setup: boolean; onSuccess: () => Promise
   )
 }
 
+// Stable, client-only identicon. The single admin's username is its available account
+// identifier; nothing is sent to an avatar service or added to the session contract.
+export function AccountAvatar({ username, className }: { username: string; className: string }) {
+  let seed = 2166136261
+  for (const char of username.toLowerCase()) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619)
+  const hue = (seed >>> 0) % 360
+  const cells = Array.from({ length: 15 }, (_, index) => {
+    seed = Math.imul(seed ^ (seed >>> 13), 1597334677)
+    return { x: index % 3, y: Math.floor(index / 3), filled: (seed & 1) === 1 }
+  })
+  return (
+    <svg viewBox="0 0 7 7" aria-hidden="true" className={className}>
+      <rect width="7" height="7" rx="1.5" fill={`hsl(${hue} 38% 22%)`} />
+      {cells
+        .filter(cell => cell.filled)
+        .map(({ x, y }) => (
+          <g key={`${x}:${y}`} fill={`hsl(${hue} 70% 74%)`}>
+            <rect x={x + 1} y={y + 1} width="1" height="1" />
+            {x !== 2 && <rect x={5 - x} y={y + 1} width="1" height="1" />}
+          </g>
+        ))}
+    </svg>
+  )
+}
+
 export function AccountButton({
   onSettings,
   onAdministration,
@@ -300,7 +325,7 @@ export function AccountButton({
           setOpen(true)
         }}
       >
-        <CircleUserRound className="size-5" aria-hidden="true" />
+        <AccountAvatar username={auth.profile.username ?? 'admin'} className="size-7 rounded-full" />
       </IconButton>
       <Modal
         open={open}
@@ -316,7 +341,7 @@ export function AccountButton({
       >
         <div className="space-y-4 p-5">
           <div className="flex items-center gap-3 rounded-xl border border-line p-4">
-            <CircleUserRound className="size-10 shrink-0 text-accent" aria-hidden="true" />
+            <AccountAvatar username={auth.profile.username ?? 'admin'} className="size-12 shrink-0 rounded-full" />
             <div className="min-w-0">
               <p className="break-all font-semibold">{auth.profile.username}</p>
               <p className="text-sm text-muted">{t('app:auth.administrator')}</p>

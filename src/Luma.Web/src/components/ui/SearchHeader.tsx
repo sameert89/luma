@@ -1,6 +1,6 @@
 import { AccountButton } from '../../features/auth/Auth'
 import { t } from '../../lib/i18n'
-import { BookOpen, FileImage, FolderOpen, Search, SlidersHorizontal, Settings, Tag, X } from 'lucide-react'
+import { BookOpen, FileImage, FolderOpen, Search, SlidersHorizontal, Tag, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { IconButton, Input } from './Controls'
@@ -270,11 +270,6 @@ export function SearchHeader({
         {!hideSearch && !editing && onFilters && (
           <IconButton label={t('ui:searchHeader.filters')} onClick={onFilters}>
             <SlidersHorizontal className="size-5" />
-          </IconButton>
-        )}
-        {onSettings && !editing && (
-          <IconButton label={t('ui:searchHeader.settings')} onClick={onSettings}>
-            <Settings className="size-5" />
           </IconButton>
         )}
         {!editing && actions}

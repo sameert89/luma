@@ -28,6 +28,8 @@ import {
   ImageMinus,
   Images,
   Info,
+  LayoutGrid,
+  List,
   ListVideo,
   Maximize,
   Minimize,
@@ -286,6 +288,12 @@ export const guideSections: GuideSection[] = [
             name: t('help:guide.rescanFolderRescanLibrary'),
             where: t('help:guide.folderActionsMenu'),
             what: t('help:guide.checksTheFolderAndEveryFolderInsideItOr'),
+          },
+          {
+            icons: [LayoutGrid, List],
+            name: t('help:guide.galleryView'),
+            where: t('help:guide.galleryViewWhere'),
+            what: t('help:guide.galleryViewWhat'),
           },
           {
             icons: [EllipsisVertical],

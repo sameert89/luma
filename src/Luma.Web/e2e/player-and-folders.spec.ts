@@ -30,6 +30,7 @@ test('folders can be hidden from every view and shown again from settings', asyn
     await page.goto('/?q=photo-0000020')
     await expect(page.getByText('No media to show')).toBeVisible()
 
+    await page.getByRole('button', { name: 'User profile', exact: true }).click()
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
     const hidden = page.getByRole('region', { name: 'Hidden folders' })
     await hidden.getByRole('button', { name: 'Show Trips' }).click()

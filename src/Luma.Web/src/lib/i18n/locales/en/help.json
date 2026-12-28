@@ -114,6 +114,9 @@
     "rescanFolderRescanLibrary": "Rescan folder / Rescan library",
     "folderActionsMenu": "Folder actions menu",
     "checksTheFolderAndEveryFolderInsideItOr": "Look for new, changed or removed files in a folder and its subfolders, or throughout a library. Choose a tag source, then Start rescan. Check progress in Background jobs.",
+    "galleryView": "Details view / Thumbnail view",
+    "galleryViewWhere": "Gallery collection header",
+    "galleryViewWhat": "Switch between thumbnails and a list with filenames, file types, sizes and modification dates. Your choice is saved on this device.",
     "galleryActions": "Gallery actions",
     "headerOfSearchResultsAndOtherViewsOutsideA": "Header of search results and other views outside a folder",
     "slideshowSelectionRefreshAndFilterActionsForTheCurrent": "Slideshow, selection, refresh and filter actions for the current results.",
@@ -393,7 +396,7 @@
     "writableMediaMounts20": "Writable media folders",
     "settingsFileManagement": "Settings → File management",
     "useEnableFileManagementInSettingsGeneralNoAdministrator": "Turn on Enable file management in Settings → General. Your library needs Writable=true and a :rw mount. If write access fails, fix the permissions and choose Check media mounts. Browsing and tagging work on read-only mounts too.",
-    "gearButtonInTheTopHeader": "Gear button in the top header",
+    "gearButtonInTheTopHeader": "User profile → Settings in the top header",
     "opensSettingsYourCurrentFiltersStayInPlaceFor": "Open Settings and return to the same filters when you’re done.",
     "updates": "Updates",
     "topOfSettings": "Top of Settings",
@@ -490,6 +493,6 @@
     "storageSpace": "The recycle bin still takes up space. Check its contents before emptying it. Permanent deletion skips the bin and can’t be undone.",
     "authProfile": "User profile",
     "authProfileWhere": "Top header",
-    "authProfileWhat": "See your administrator username, open Administration or log out. Change your password in Settings → Administration. If you forget it, request a one-time code from the server console on the sign-in page."
+    "authProfileWhat": "See your administrator username, open Settings or Administration, or log out. Change your password in Settings → Administration. If you forget it, request a one-time code from the server console on the sign-in page."
   }
 }

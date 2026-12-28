@@ -6,7 +6,7 @@ It is designed for modest hardware, with read-only originals by default.
 
 ## Features
 
-- **Gallery** — browse folders, search, filter, tag, favourite and view photos and videos.
+- **Gallery** — browse folders, search, filter, tag, favourite and view photos and videos in thumbnail or details view.
 - **Flick** — a vertical, swipeable feed for videos and animated images.
 - **Panels** — comic bookshelves, PDF/CBZ reading and saved progress.
 - **Storage** — interactive usage analysis, largest files and folders, and background duplicate detection.
@@ -53,7 +53,7 @@ Use a unique, preferably longer password.
 - Sessions expire after seven days. Logging out revokes the current session;
   changing or recovering a password revokes all previous sessions. Server
   restarts also revoke all sessions.
-- Use **User profile** to see the current account or log out. Open **Settings →
+- Use **User profile** to see the current account or log out. Open **User profile → Settings →
   Administration** to change your password using the current password.
 - Protected API responses are not cached by browsers or reverse proxies.
   Cross-origin writes are rejected. Authentication and recovery attempts are
@@ -97,18 +97,89 @@ HTTPS is required for authenticated requests outside native loopback by
 default. For local-only testing the supplied .env example explicitly
 allows insecure HTTP; do not expose that listener to the LAN or internet.
 
-For remote access, put Luma behind a trusted HTTPS reverse proxy such as Caddy
-or nginx. Keep the backend port private and pass the browser-facing Host and
-HTTPS scheme. For a reverse proxy running on the Docker host, set in .env:
+For remote access, terminate HTTPS at a trusted reverse proxy and keep port
+5080 private. Luma accepts only one forwarded hop from loopback or an explicitly
+trusted proxy IP/CIDR. It uses that hop's `X-Forwarded-Proto` and
+`X-Forwarded-For`; the proxy must preserve the original `Host` and overwrite
+client-supplied forwarding headers. Never trust an entire shared or public network.
+
+#### Coolify (Traefik)
+
+Deploy the Dockerfile or Compose service with internal port **5080**, assign an
+HTTPS domain in Coolify, and enable its certificate management. Do not publish
+5080 to the internet. In Coolify's application environment variables, set:
+
+~~~dotenv
+LUMA_FORWARD_HEADERS=true
+LUMA_TRUSTED_PROXIES=172.19.0.2
+LUMA_PUBLIC_ORIGIN=https://luma.example.com
+LUMA_ALLOW_INSECURE_HTTP=false
+~~~
+
+Replace `172.19.0.2` with your actual Coolify proxy's IP on the network shared
+with Luma. On the Docker host, use `docker inspect coolify-proxy --format
+'{{json .NetworkSettings.Networks}}'` (adjust the container name if necessary)
+and compare with the Luma container's networks. For a changing address use
+the CIDR of a **dedicated isolated proxy network**, obtained with
+`docker network inspect <network-name>`. Do not trust the whole Docker address
+space. Redeploy after changing environment variables. The same variables work
+when supplied directly to a Dockerfile deployment, not just through Compose.
+The legacy `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` switch is still recognized,
+but is no longer needed and does not bypass the trusted-address restriction.
+
+#### Standalone Traefik
+
+Attach Traefik and Luma to a dedicated private Docker network and give Traefik
+a stable IP (example: `172.30.50.2`); set `LUMA_TRUSTED_PROXIES=172.30.50.2`
+and the other environment variables above. Configure your existing HTTPS
+entrypoint and certificate resolver; for example, add these labels to Luma:
+
+~~~yaml
+labels:
+  traefik.enable: "true"
+  traefik.http.routers.luma.rule: "Host(`luma.example.com`)"
+  traefik.http.routers.luma.entrypoints: "websecure"
+  traefik.http.routers.luma.tls: "true"
+  traefik.http.routers.luma.tls.certresolver: "letsencrypt"
+  traefik.http.services.luma.loadbalancer.server.port: "5080"
+~~~
+
+Keep Traefik's insecure forwarded-header trust disabled; it should generate
+forwarded headers from the incoming connection.
+
+#### Nginx or Caddy on the Docker host
+
+Set the following in `.env`; replace the example gateway address with the
+actual peer IP seen by the Luma container (often the Docker network gateway):
 
 ~~~dotenv
 LUMA_BIND_ADDRESS=127.0.0.1
-LUMA_ALLOW_INSECURE_HTTP=false
 LUMA_FORWARD_HEADERS=true
+LUMA_TRUSTED_PROXIES=172.18.0.1
 LUMA_PUBLIC_ORIGIN=https://luma.example.com
+LUMA_ALLOW_INSECURE_HTTP=false
 ~~~
 
-For example, a Caddyfile on that host could contain:
+Example Nginx HTTPS virtual host (use your own valid certificate paths):
+
+~~~nginx
+server {
+    listen 443 ssl;
+    server_name luma.example.com;
+    ssl_certificate /etc/letsencrypt/live/luma.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/luma.example.com/privkey.pem;
+    location / {
+        proxy_pass http://127.0.0.1:5080;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_buffering off;
+        proxy_cache off;
+    }
+}
+~~~
+
+Or use a Caddyfile on that host:
 
 ~~~caddyfile
 luma.example.com {
@@ -116,11 +187,18 @@ luma.example.com {
 }
 ~~~
 
-Use a DNS name and certificate trusted by your clients. The forwarded-header
-setting enables ASP.NET Core forwarded headers for this controlled proxy
-network; never allow untrusted clients direct access to the backend when it is
-enabled. In other deployments, configure trusted proxy addresses in ASP.NET
-Core. Do not cache API responses or buffer video streams at the proxy.
+If the proxy runs natively alongside a native Luma process, loopback is already
+trusted. Use a DNS name and certificate trusted by your clients.
+
+#### Troubleshooting
+
+A healthy server can still return HTTP 403 with code `https_required` from
+`/api/auth/profile` if the proxy's address is not trusted or HTTPS was not
+forwarded. Check the startup log for the effective trusted addresses/networks,
+verify the proxy's actual address (the rejected profile request logs the effective peer), and ensure it sends `X-Forwarded-Proto: https`.
+After redeploying, `curl -i https://luma.example.com/api/auth/profile` should
+return 200; accessing `/api/status` without a session should return 401.
+Keep `LUMA_ALLOW_INSECURE_HTTP=false` for remote deployments.
 
 Alternatively, configure Kestrel HTTPS with a trusted certificate and set
 `Luma__Https__RedirectHttp=true` if Luma itself handles HTTP redirects.
@@ -135,7 +213,8 @@ Compose reads the following variables from `.env`:
 | `LUMA_MEDIA_PATH` | Required | Absolute host media directory |
 | `LUMA_BIND_ADDRESS` | `127.0.0.1` | Address to publish the container port on |
 | `LUMA_ALLOW_INSECURE_HTTP` | `false` (example opts in) | Permit HTTP for local testing only |
-| `LUMA_FORWARD_HEADERS` | `false` | Trust forwarded headers on a private proxy network |
+| `LUMA_FORWARD_HEADERS` | `false` | Enable one-hop forwarded HTTPS/client IP from trusted proxies |
+| `LUMA_TRUSTED_PROXIES` | Empty (loopback only) | Comma-separated proxy IPs or isolated network CIDRs |
 | `LUMA_PUBLIC_ORIGIN` | Empty | External HTTPS origin for write checks |
 | `LUMA_CASE_SENSITIVE` | `true` | Use case-sensitive path identity; set false for standard Windows NTFS |
 | `LUMA_SCAN_ON_STARTUP` | `false` | Start a full scan at startup |

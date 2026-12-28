@@ -26,6 +26,8 @@ import {
   FolderOpen,
   GitFork,
   Images,
+  LayoutGrid,
+  List,
   ListChecks,
   LoaderCircle,
   Search,
@@ -255,6 +257,7 @@ export function App() {
   const [searchFocusRequested, setSearchFocusRequested] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
   // Reels keeps its own filter-row visibility; Library, Search and Collections share one.
+  const [detailsView, setDetailsView] = useState(() => readSetting('luma-gallery-view') === 'details')
   const [filtersVisible, setFiltersVisible] = useState(() => readSetting('luma-show-filters') !== '0')
   const [reelsFiltersVisible, setReelsFiltersVisible] = useState(() => readSetting('luma-reels-show-filters') !== '0')
   function toggleFilters() {
@@ -897,12 +900,14 @@ export function App() {
     section === 'library' && folders.data?.items.length ? (
       <section
         aria-label={t('app:app.folders')}
-        className="grid grid-cols-[repeat(auto-fill,minmax(9rem,24rem))] gap-3 pb-4"
+        className={
+          detailsView ? 'flex flex-col gap-1 pb-4' : 'grid grid-cols-[repeat(auto-fill,minmax(9rem,24rem))] gap-3 pb-4'
+        }
       >
         {folders.data.items.map(folder => (
           <article
             key={folder.id}
-            className="relative w-full max-w-sm overflow-hidden rounded-xl border border-line bg-surface hover:border-accent"
+            className={`relative w-full overflow-hidden rounded-xl border border-line bg-surface hover:border-accent ${detailsView ? '' : 'max-w-sm'}`}
           >
             {/* One control opens the folder; its caption sits on the cover over a scrim that keeps white text legible on any photo or theme. */}
             <button
@@ -917,25 +922,34 @@ export function App() {
                   : apply({ ...filters, libraryId: folder.libraryId, folderId: folder.id })
               }
             >
-              <AlbumCover
-                images={coversById.get(folder.id) ?? folder.coverImages}
-                override={folder.coverOverride}
-                height="h-32 sm:h-36"
-                fallback={
-                  <div className="flex h-full items-center justify-center pb-6 text-muted">
-                    <FolderOpen className="size-8 sm:size-10" />
-                  </div>
-                }
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-linear-to-t from-black/85 via-black/50 to-transparent px-3 pt-8 pb-2.5 text-white"
-              >
-                <FolderOpen className="size-3.5 shrink-0 opacity-80" />
-                <span className="truncate text-sm font-semibold [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]">
-                  {folder.name}
+              {detailsView ? (
+                <span className="flex min-h-16 items-center gap-3 py-2 pl-3 pr-14">
+                  <FolderOpen className="size-8 shrink-0 text-accent" />
+                  <span className="min-w-0 break-all text-sm font-semibold">{folder.name}</span>
                 </span>
-              </span>
+              ) : (
+                <>
+                  <AlbumCover
+                    images={coversById.get(folder.id) ?? folder.coverImages}
+                    override={folder.coverOverride}
+                    height="h-32 sm:h-36"
+                    fallback={
+                      <div className="flex h-full items-center justify-center pb-6 text-muted">
+                        <FolderOpen className="size-8 sm:size-10" />
+                      </div>
+                    }
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-linear-to-t from-black/85 via-black/50 to-transparent px-3 pt-8 pb-2.5 text-white"
+                  >
+                    <FolderOpen className="size-3.5 shrink-0 opacity-80" />
+                    <span className="truncate text-sm font-semibold [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]">
+                      {folder.name}
+                    </span>
+                  </span>
+                </>
+              )}
             </button>
             {selecting && (
               <label htmlFor={`folder-selection-${folder.id}`} className="absolute top-1 left-1 rounded-lg bg-canvas">
@@ -1274,6 +1288,17 @@ export function App() {
                       {showGallery && (
                         <>
                           <IconButton
+                            label={t(detailsView ? 'browse:gallery.thumbnailView' : 'browse:gallery.detailsView')}
+                            aria-pressed={detailsView}
+                            onClick={() => {
+                              const next = !detailsView
+                              setDetailsView(next)
+                              localStorage.setItem('luma-gallery-view', next ? 'details' : 'thumbnails')
+                            }}
+                          >
+                            {detailsView ? <LayoutGrid className="size-4" /> : <List className="size-4" />}
+                          </IconButton>
+                          <IconButton
                             label={selecting ? t('app:app.doneSelecting') : t('app:app.selectMedia')}
                             onClick={() => {
                               setSelecting(!selecting)
@@ -1504,6 +1529,7 @@ export function App() {
                     <Gallery
                       key={`${section}:${queryString(galleryFilters)}:${refresh}`}
                       filters={galleryFilters}
+                      detailsView={detailsView}
                       selected={selected}
                       selecting={selecting}
                       onSelect={select}

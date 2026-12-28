@@ -73,7 +73,13 @@ public static class AuthEndpoints
             return;
         }
         if (!service.IsSecureTransport(context))
-            throw new ApiRequestException(403, "https_required", "Use HTTPS to access Luma, or explicitly allow insecure HTTP for a trusted LAN.");
+        {
+            if (path == "/api/auth/profile" && context.Request.Headers.ContainsKey("X-Forwarded-Proto"))
+                context.RequestServices.GetRequiredService<ILogger<AdminAuth>>().LogWarning(
+                    "HTTPS forwarding was not accepted for the profile request; effective peer {Peer}. Check LUMA_TRUSTED_PROXIES and the proxy HTTPS scheme.",
+                    context.Connection.RemoteIpAddress);
+            throw new ApiRequestException(403, "https_required", "HTTPS is required. If using a reverse proxy, enable LUMA_FORWARD_HEADERS and configure LUMA_TRUSTED_PROXIES (see README). For local-only HTTP, explicitly allow insecure HTTP.");
+        }
         if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
             MutationAccess.CheckOrigin(context.Request);
         if (endpoint?.Metadata.GetMetadata<PublicAuth>() is not null || service.IsAuthenticated(context) ||

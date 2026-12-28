@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
-import { AccountButton, AuthGate, RandomAuthentication } from './Auth'
+import { AccountAvatar, AccountButton, AuthGate, RandomAuthentication } from './Auth'
 
 function mount(setup: boolean) {
   let authenticated = false
@@ -87,4 +87,13 @@ it('validates confirmation and submits a console recovery code on first setup', 
     path: '/api/auth/recover',
     body: { username: 'admin', password: 'Password!1', code: '1234567890abcdef' },
   })
+})
+
+it('uses a deterministic client-side avatar for the account identifier', () => {
+  const { container, rerender } = render(<AccountAvatar username="admin" className="size-7" />)
+  const avatar = container.innerHTML
+  rerender(<AccountAvatar username="ADMIN" className="size-7" />)
+  expect(container.innerHTML).toBe(avatar)
+  rerender(<AccountAvatar username="other" className="size-7" />)
+  expect(container.innerHTML).not.toBe(avatar)
 })

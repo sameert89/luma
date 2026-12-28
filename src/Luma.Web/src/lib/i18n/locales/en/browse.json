@@ -165,6 +165,9 @@
     "hiding": "Hiding…"
   },
   "gallery": {
+    "detailsView": "Details view",
+    "thumbnailView": "Thumbnail view",
+    "fileType": "Type",
     "theLastViewedItemIsNoLongerInThese": "Your last viewed item is no longer in these results.",
     "refreshing": "Refreshing…",
     "releaseToRefresh": "Release to refresh",
