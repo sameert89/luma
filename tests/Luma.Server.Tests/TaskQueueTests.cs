@@ -5,6 +5,8 @@ using Luma.Server.Features.Indexing;
 using Luma.Server.Features.Status;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace Luma.Server.Tests;
 
@@ -159,7 +161,10 @@ public sealed class TaskQueueTests
                     """, new { id = Guid.NewGuid().ToString("N") });
             }
         }
-        await using var host = Host(f);
+        // Test the queue projection, not the worker's restart recovery of running jobs.
+        await using var factory = Host(f);
+        await using var host = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services => services.RemoveAll<IHostedService>()));
         using var client = host.CreateClient();
         var tasks = (await client.GetFromJsonAsync<BackgroundTask[]>("/api/tasks"))!;
         Assert.Contains(tasks, task => task.Id == "duplicate-1" && task.State == "running");
