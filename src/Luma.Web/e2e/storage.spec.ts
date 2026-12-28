@@ -36,41 +36,53 @@ test('storage opens a file, reveals its parent and restores the ranking', async 
 
 test('duplicate review protects the chosen copy and submits only the extras', async ({ page }) => {
   const requests: unknown[] = []
+  let completed = false
   await page.route('**/api/files/capabilities', route =>
     route.fulfill({ json: { accessConfigured: true, libraries: [{ libraryId: 1, writable: true }] } }),
   )
   await page.route('**/api/storage/duplicates?*', route =>
     route.fulfill({
-      json: [
-        {
-          hash: 'ABC',
-          count: 2,
-          extraBytes: 500,
-          copies: ['One.jpg', 'Trips/Two.jpg'].map((relativePath, i) => ({
-            id: i + 1,
-            folderId: 1,
-            relativePath,
-            sizeBytes: 500,
-            sourceRevision: 1,
-          })),
-        },
-      ],
+      json: completed
+        ? []
+        : [
+            {
+              hash: 'ABC',
+              count: 2,
+              extraBytes: 500,
+              copies: ['One.jpg', 'Trips/Two.jpg'].map((relativePath, i) => ({
+                id: i + 1,
+                folderId: 1,
+                relativePath,
+                sizeBytes: 500,
+                sourceRevision: 1,
+              })),
+            },
+          ],
     }),
   )
-  await page.route('**/api/storage/cleanup', route => {
-    requests.push(route.request().postDataJSON())
-    return route.fulfill({ json: { id: 'queued' } })
+  await page.route('**/api/storage/cleanup-status?*', route =>
+    route.fulfill({
+      json: requests.length ? [{ id: 'queued', source: 'One.jpg', state: completed ? 'completed' : 'queued' }] : [],
+    }),
+  )
+  await page.route('**/api/storage/cleanup-batch', route => {
+    requests.push(...route.request().postDataJSON())
+    return route.fulfill({ json: [{ removeId: 1, operationId: 'queued', error: null }] })
   })
   await page.goto('/gallery/storage')
-  await page.getByRole('button', { name: /One.jpg.*2 copies/ }).click()
-  await page.getByRole('button', { name: 'Keep', exact: true }).click()
-  await expect(page.getByRole('checkbox', { name: /Trips\/Two/ })).toBeDisabled()
+  await page.getByRole('button', { name: 'Keep Trips/Two.jpg' }).click()
+  await expect(page.getByRole('checkbox', { name: /Trips\/Two/ })).toHaveCount(0)
   await page.getByRole('button', { name: 'Select extras in this group' }).click()
   await page.getByRole('button', { name: 'Review cleanup' }).click()
-  await expect(page.getByRole('dialog')).toContainText('Keep Trips/Two.jpg')
+  await expect(page.getByRole('dialog')).toContainText('Trips/Two.jpg')
+  await expect(page.getByRole('dialog')).toContainText('Will remove')
   await page.getByRole('button', { name: 'Move to recycle bin' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(requests).toEqual([{ libraryId: 1, removeId: 1, keepId: 2, hash: 'ABC', permanent: false }])
+  await expect(page.getByText('Removal queued', { exact: true })).toBeVisible()
+  completed = true
+  await expect(page.getByText(/1 completed/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'One.jpg', exact: true })).toHaveCount(0)
 })
 
 test('Others reports bytes without offering playback, navigation or cleanup', async ({ page }) => {

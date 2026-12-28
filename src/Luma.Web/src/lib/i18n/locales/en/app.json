@@ -223,7 +223,19 @@
     "clear": "Clear",
     "review": "Review cleanup",
     "retain": "Keep {{name}}",
-    "remove": "Remove {{name}}"
+    "remove": "Remove {{name}}",
+    "willRemove": "Will remove",
+    "notSelected": "Not selected",
+    "keepCopy": "Keep {{name}}",
+    "removalQueued": "Removal queued",
+    "attention": "Needs attention",
+    "showCopies": "Show {{n}} more copies",
+    "groupSelected": "{{n}} selected for removal",
+    "page": "Page {{page}} · {{count}} groups",
+    "queueing": "Submitting cleanup…",
+    "batchRejected": "Queued {{queued}} copies; {{rejected}} were not queued.",
+    "cleanupProgress": "{{pending}} pending · {{completed}} completed · {{failed}} need attention or were cancelled",
+    "cleanupAttention": "Resolve failed operations in Background jobs before retrying."
   },
   "auth": {
     "retry": "Try again",

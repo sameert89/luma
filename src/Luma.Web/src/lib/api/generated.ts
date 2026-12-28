@@ -784,6 +784,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/storage/cleanup-batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CleanDuplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/cleanup-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetDuplicateCleanupStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/panels/recently-added": {
         parameters: {
             query?: never;
@@ -1561,6 +1593,12 @@ export interface components {
             hash: string;
             permanent: boolean;
         };
+        CleanupResult: {
+            /** Format: int64 */
+            removeId: number;
+            operationId: string | null;
+            error: string | null;
+        };
         CollectionTagPage: {
             items: components["schemas"]["TagSummary"][];
             nextCursor: string | null;
@@ -1655,6 +1693,11 @@ export interface components {
         Credentials: {
             username: string;
             password: string;
+        };
+        DuplicateCleanupStatus: {
+            id: string;
+            source: string;
+            state: string;
         };
         DuplicateCopy: {
             /** Format: int64 */
@@ -3861,6 +3904,7 @@ export interface operations {
                 kind: string;
                 extra?: number;
                 hash?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -3899,6 +3943,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FileOperationAccepted"];
+                };
+            };
+        };
+    };
+    CleanDuplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Cleanup"][];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupResult"][];
+                };
+            };
+        };
+    };
+    GetDuplicateCleanupStatus: {
+        parameters: {
+            query: {
+                libraryId: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateCleanupStatus"][];
                 };
             };
         };

@@ -2980,6 +2980,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         ],
         "responses": {
@@ -3022,6 +3030,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FileOperationAccepted"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/cleanup-batch": {
+      "post": {
+        "tags": [
+          "Duplicates"
+        ],
+        "operationId": "CleanDuplicates",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Cleanup"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CleanupResult"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/cleanup-status": {
+      "get": {
+        "tags": [
+          "Duplicates"
+        ],
+        "operationId": "GetDuplicateCleanupStatus",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DuplicateCleanupStatus"
+                  }
                 }
               }
             }
@@ -5029,6 +5107,28 @@
           }
         }
       },
+      "CleanupResult": {
+        "required": [
+          "removeId",
+          "operationId",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "removeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "operationId": {
+            "type": "string",
+            "nullable": true
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "CollectionTagPage": {
         "required": [
           "items",
@@ -5351,6 +5451,25 @@
             "type": "string"
           },
           "password": {
+            "type": "string"
+          }
+        }
+      },
+      "DuplicateCleanupStatus": {
+        "required": [
+          "id",
+          "source",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "state": {
             "type": "string"
           }
         }

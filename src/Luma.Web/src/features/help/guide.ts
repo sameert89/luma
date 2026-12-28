@@ -773,13 +773,13 @@ export const guideSections: GuideSection[] = [
           {
             icons: [Repeat],
             name: t('help:guide.loopVideo'),
-            where: t('help:guide.videoControlBarIncludingFullscreen'),
+            where: t('help:guide.viewOptions'),
             what: t('help:guide.loopVideoDescription'),
           },
           {
             icons: [RotateCw],
             name: t('help:guide.rotateVideo'),
-            where: t('help:guide.videoControlBarIncludingFullscreen'),
+            where: t('help:guide.viewOptions'),
             what: t('help:guide.rotateVideoDescription'),
           },
           {

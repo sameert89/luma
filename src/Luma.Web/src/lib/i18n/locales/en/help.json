@@ -493,7 +493,7 @@
     "storageList": "Storage → Largest folders or Largest files",
     "storageDuplicateWhere": "Storage → Duplicates",
     "storageScan": "Use the overlapping squares at the top of Storage to jump to Duplicates. Scan library checks the whole library, even when you’re looking inside a folder. You can leave Storage and track or stop the scan in Background jobs. If you stop, the next scan reuses completed checks.",
-    "storageClean": "Open a group to compare paths. Choose Keep beside the copy you want, then select the extras. Review cleanup shows what will stay and what will go. You need file management turned on and a writable library to remove files.",
+    "storageClean": "Compare the full paths in each group. Keeping identifies the protected copy; Will remove identifies your selection. Choose Keep beside another copy if needed, or select extras on the page to queue up to 500 copies at once. Review cleanup confirms the paths before submitting. Track queued removals in Storage or Background jobs. Completed copies disappear automatically; the worker verifies matching content before moving or deleting files. You need file management turned on and a writable library.",
     "storageSpace": "The recycle bin still takes up space. Check its contents before emptying it. Permanent deletion skips the bin and can’t be undone.",
     "authProfile": "User profile",
     "authProfileWhere": "Top header",

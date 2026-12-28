@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FolderOpen } from 'lucide-react'
+import { Check, FolderOpen, Trash2 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { IconButton, QuietButton, Checkbox } from '../../components/ui/Controls'
 import { Modal } from '../../components/ui/Modal'
@@ -11,6 +11,11 @@ import { bytes } from './chart'
 
 type Group = components['schemas']['DuplicateGroup']
 type Scan = components['schemas']['DuplicateScan']
+type CleanupStatus = components['schemas']['DuplicateCleanupStatus']
+type CleanupResult = components['schemas']['CleanupResult']
+const pageSize = 50
+const isPending = (operation: CleanupStatus) => !['completed', 'cancelled', 'failed'].includes(operation.state)
+const isProcessing = (operation: CleanupStatus) => isPending(operation) && operation.state !== 'needsAttention'
 const active = (scan?: Scan) => scan?.state === 'queued' || scan?.state === 'running'
 type Props = {
   libraryId: number
@@ -33,6 +38,8 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
   const [dialog, setDialog] = useState(false)
   const [busy, setBusy] = useState(false)
   const [permanent, setPermanent] = useState(false)
+  const [batchIds, setBatchIds] = useState<string[]>([])
+  const previousPending = useRef<Set<string>>(new Set())
   const client = useQueryClient()
   const scanKey = ['duplicate-scan', libraryId]
   const scanUrl = '/api/storage/duplicate-scan?libraryId=' + libraryId
@@ -80,51 +87,124 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
     if (!history.state?.lumaModal) history.replaceState({ ...history.state, review }, '')
   }, [review])
   const cursor = pages.at(-1) ?? ''
+  const duplicateKey = ['storage', libraryId, 'duplicates']
+  const cleanupKey = ['duplicate-cleanup', libraryId]
+  const cleanup = useQuery({
+    queryKey: cleanupKey,
+    queryFn: ({ signal }) => request<CleanupStatus[]>('/api/storage/cleanup-status?libraryId=' + libraryId, signal),
+    enabled: kind !== 'other',
+    refetchInterval: query =>
+      busy || query.state.data?.some(isProcessing) ? 2000 : query.state.data?.some(isPending) ? 5000 : false,
+  })
+  const pending = (cleanup.data ?? []).filter(isPending)
+  const pendingPaths = new Map(pending.map(operation => [operation.source, operation]))
+  // Only re-read duplicate groups when a previously active operation actually leaves
+  // the queue, not on every progress poll. Cancellation and failure remain retryable.
+  useEffect(() => {
+    if (!cleanup.data) return
+    const next = new Set(cleanup.data.filter(isPending).map(operation => operation.id))
+    if ([...previousPending.current].some(id => !next.has(id))) {
+      const key = ['storage', libraryId]
+      void client.invalidateQueries({ queryKey: key }, { cancelRefetch: false }).then(() => {
+        // If the last operation finished during an in-flight page request, its
+        // snapshot may predate the completion. Refresh once more after it settles.
+        if (next.size === 0) void client.invalidateQueries({ queryKey: key }, { cancelRefetch: false })
+      })
+      void client.invalidateQueries({ queryKey: ['tasks'] })
+    }
+    previousPending.current = next
+  }, [cleanup.data, client, libraryId])
+  const pageKey = (after: string) => [...duplicateKey, kind, after, job?.id, scanning ? 'active' : job?.state]
+  const pageUrl = (after: string) =>
+    '/api/storage/duplicates?libraryId=' + libraryId + '&kind=' + kind + '&limit=' + (pageSize + 1) + after
   const query = useQuery({
-    queryKey: ['storage', libraryId, 'duplicates', kind, cursor, job?.id, scanning ? 'active' : job?.state],
-    queryFn: ({ signal }) =>
-      request<Group[]>('/api/storage/duplicates?libraryId=' + libraryId + '&kind=' + kind + cursor, signal),
+    queryKey: pageKey(cursor),
+    queryFn: ({ signal }) => request<Group[]>(pageUrl(cursor), signal),
     enabled: kind !== 'other' && status.isSuccess,
     refetchOnWindowFocus: false,
     staleTime: 30_000,
   })
-  const groups = query.data ?? []
+  const groups = (query.data ?? []).slice(0, pageSize)
+  const last = groups.at(-1)
+  const nextCursor =
+    query.data && query.data.length > pageSize && last
+      ? '&extra=' + last.extraBytes + '&hash=' + encodeURIComponent(last.hash)
+      : ''
   const retained = (g: Group) => g.copies.find(x => x.id === keep[g.hash]) ?? g.copies[0]
+  const blocked = (g: Group) => g.copies.some(copy => pendingPaths.has(copy.relativePath))
   const removals = groups.flatMap(g =>
-    g.copies
-      .filter(x => x.id !== retained(g).id && selected.includes(x.id))
-      .map(copy => ({ copy, keeper: retained(g), hash: g.hash })),
+    blocked(g)
+      ? []
+      : g.copies
+          .filter(x => x.id !== retained(g).id && selected.includes(x.id))
+          .map(copy => ({ copy, keeper: retained(g), hash: g.hash })),
   )
+  const batch = (cleanup.data ?? []).filter(operation => batchIds.includes(operation.id))
+  const completed = batch.filter(operation => operation.state === 'completed').length
+  const unresolved = batch.filter(operation =>
+    ['needsAttention', 'cancelled', 'failed'].includes(operation.state),
+  ).length
+  // Warm only one bounded page, after the current one has arrived. This is an
+  // index-only read, requested when the user approaches the next-page control.
+  function warmNext() {
+    if (nextCursor && !scanning && !pending.length)
+      void client.prefetchQuery({
+        queryKey: pageKey(nextCursor),
+        queryFn: ({ signal }) => request<Group[]>(pageUrl(nextCursor), signal),
+        staleTime: 30_000,
+      })
+  }
   const summary = t('app:storage.selected', {
     n: removals.length,
     size: bytes(removals.reduce((n, x) => n + x.copy.sizeBytes, 0)),
   })
   function extras(list: Group[]) {
-    const ids = list.flatMap(g => g.copies.filter(x => x.id !== retained(g).id).map(x => x.id))
+    const ids = list.filter(g => !blocked(g)).flatMap(g => g.copies.filter(x => x.id !== retained(g).id).map(x => x.id))
     setReview({ ...review, selected: Array.from(new Set([...selected, ...ids])).slice(0, 500) })
   }
   async function clean() {
     setBusy(true)
-    let queued = 0
     try {
-      for (const { copy, keeper, hash } of removals) {
-        const body: components['schemas']['Cleanup'] = {
-          libraryId,
-          removeId: copy.id,
-          keepId: keeper.id,
-          hash,
-          permanent,
-        }
-        await request('/api/storage/cleanup', undefined, 'POST', body)
-        queued++
-      }
-      setMessage(t('app:storage.queued'))
+      const requested = removals.map(
+        ({ copy, keeper, hash }) =>
+          ({
+            libraryId,
+            removeId: copy.id,
+            keepId: keeper.id,
+            hash,
+            permanent,
+          }) satisfies components['schemas']['Cleanup'],
+      )
+      const results = await request<CleanupResult[]>('/api/storage/cleanup-batch', undefined, 'POST', requested)
+      const accepted = results.filter(result => result.operationId !== null)
+      const acceptedIds = new Set(accepted.map(result => result.removeId))
+      const acceptedOperations = accepted.map(result => ({
+        id: result.operationId!,
+        source: removals.find(item => item.copy.id === result.removeId)!.copy.relativePath,
+        state: 'queued',
+      }))
+      // Show accepted work immediately (not as deleted), even before the first poll.
+      await client.cancelQueries({ queryKey: cleanupKey })
+      client.setQueryData<CleanupStatus[]>(cleanupKey, old => [
+        ...(old ?? []).filter(operation => !acceptedOperations.some(accepted => accepted.id === operation.id)),
+        ...acceptedOperations,
+      ])
+      for (const operation of acceptedOperations) previousPending.current.add(operation.id)
+      setBatchIds(acceptedOperations.map(operation => operation.id))
+      setReview(previous => ({ ...previous, selected: previous.selected.filter(id => !acceptedIds.has(id)) }))
+      const rejected = requested.length - accepted.length
+      const error = results.find(result => result.error)?.error
+      setMessage(
+        rejected
+          ? t('app:storage.batchRejected', { queued: accepted.length, rejected }) + (error ? ' ' + error : '')
+          : '',
+      )
     } catch (e) {
-      setMessage(t('app:storage.partialQueue', { queued }) + ' ' + errorMessage(e))
+      setMessage(errorMessage(e))
     } finally {
       setBusy(false)
-      setReview({ ...review, selected: [] })
       setDialog(false)
+      void client.invalidateQueries({ queryKey: cleanupKey })
       void client.invalidateQueries({ queryKey: ['tasks'] })
     }
   }
@@ -149,6 +229,19 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
           {message}
         </p>
       )}
+      {(pending.length > 0 || batchIds.length > 0) && (
+        <div role="status" className="rounded-xl border border-line bg-surface p-3 text-sm">
+          {t('app:storage.cleanupProgress', {
+            pending: pending.filter(isProcessing).length,
+            completed,
+            failed: Math.max(unresolved, pending.filter(operation => operation.state === 'needsAttention').length),
+          })}
+          {pending.some(operation => operation.state === 'needsAttention') && (
+            <p className="text-danger">{t('app:storage.cleanupAttention')}</p>
+          )}
+        </div>
+      )}
+      {cleanup.error && <p role="alert">{errorMessage(cleanup.error)}</p>}
       {query.error && <p role="alert">{errorMessage(query.error)}</p>}
       {kind === 'other' ? (
         <p>{t('app:storage.unsupported')}</p>
@@ -168,80 +261,100 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
         <>
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <span>{t('app:storage.extra', { size: bytes(groups.reduce((n, g) => n + g.extraBytes, 0)) })}</span>
-            {writable && <QuietButton onClick={() => extras(groups)}>{t('app:storage.selectPage')}</QuietButton>}
+            {writable && (
+              <QuietButton disabled={busy || selected.length >= 500} onClick={() => extras(groups)}>
+                {t('app:storage.selectPage')}
+              </QuietButton>
+            )}
           </div>
           {groups.map(g => {
-            const first = g.copies[0],
-              keeper = retained(g)
+            const keeper = retained(g)
             const isOpen = expanded.includes(g.hash)
+            const copies = [keeper, ...g.copies.filter(copy => copy.id !== keeper.id)]
+            const shown = isOpen ? copies : copies.slice(0, 3)
+            const groupBlocked = blocked(g)
+            const groupSelected = groupBlocked
+              ? 0
+              : g.copies.filter(copy => copy.id !== keeper.id && selected.includes(copy.id)).length
             return (
-              <div key={g.hash} className="rounded-xl bg-surface p-3">
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-3 text-left"
-                  aria-expanded={isOpen}
-                  onClick={() =>
-                    setReview({
-                      ...review,
-                      expanded: isOpen ? expanded.filter(h => h !== g.hash) : [...expanded, g.hash],
-                    })
-                  }
-                >
+              <article key={g.hash} className="rounded-xl border border-line bg-surface p-3">
+                <div className="flex items-center gap-3 pb-3">
                   <img
                     loading="lazy"
-                    className="size-14 rounded-lg object-cover"
-                    src={'/api/media/' + first.id + '/cache/' + first.sourceRevision + '/thumbnail'}
+                    className="size-12 rounded-lg object-cover"
+                    src={'/api/media/' + keeper.id + '/cache/' + keeper.sourceRevision + '/thumbnail'}
                     alt=""
                   />
-                  <span className="min-w-0 flex-1">
-                    <strong className="block truncate">{first.relativePath.split('/').pop()}</strong>
+                  <div className="min-w-0 flex-1">
+                    <strong className="block break-all">{keeper.relativePath.split('/').pop()}</strong>
                     <span className="text-sm text-muted">
-                      {t('app:storage.copies', { n: g.count, size: bytes(first.sizeBytes) })}
+                      {t('app:storage.copies', { n: g.count, size: bytes(keeper.sizeBytes) })}
                     </span>
-                  </span>
-                  <span className="text-sm font-semibold text-accent">
+                  </div>
+                  <span className="shrink-0 text-sm font-semibold text-accent">
                     {t('app:storage.savings', { size: bytes(g.extraBytes) })}
                   </span>
-                </button>
-                {isOpen && (
-                  <div className="mt-3 space-y-2">
-                    {g.copies.map(copy => (
+                </div>
+                <div className="space-y-1">
+                  {shown.map(copy => {
+                    const kept = copy.id === keeper.id
+                    const operation = pendingPaths.get(copy.relativePath)
+                    const marked = !kept && !groupBlocked && selected.includes(copy.id)
+                    return (
                       <div
                         key={copy.id}
-                        className="flex flex-wrap items-center gap-2 border-t border-line pt-2 text-sm"
+                        className={`flex items-center gap-2 rounded-lg border p-2 text-sm ${kept ? 'border-positive' : marked ? 'border-danger' : 'border-line'}`}
                       >
-                        {writable && (
+                        {writable && !kept && (
                           <Checkbox
                             aria-label={t('app:storage.select', { name: copy.relativePath })}
-                            checked={copy.id !== keeper.id && selected.includes(copy.id)}
-                            disabled={copy.id === keeper.id || (!selected.includes(copy.id) && selected.length >= 500)}
+                            checked={marked}
+                            disabled={groupBlocked || busy || (!marked && selected.length >= 500)}
                             onChange={e =>
-                              setReview({
-                                ...review,
+                              setReview(previous => ({
+                                ...previous,
                                 selected: e.target.checked
-                                  ? [...selected, copy.id]
-                                  : selected.filter(id => id !== copy.id),
-                              })
+                                  ? [...previous.selected, copy.id]
+                                  : previous.selected.filter(id => id !== copy.id),
+                              }))
                             }
                           />
                         )}
-                        <button className="min-w-20 flex-1 break-all text-left" onClick={() => preview(copy.id)}>
-                          {copy.relativePath}
-                        </button>
-                        {writable && (
+                        {kept && <Check className="size-5 shrink-0 text-positive" aria-hidden="true" />}
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={`text-xs font-semibold ${kept ? 'text-positive' : operation?.state === 'needsAttention' || marked ? 'text-danger' : 'text-muted'}`}
+                          >
+                            {t(
+                              operation
+                                ? operation.state === 'needsAttention'
+                                  ? 'app:storage.attention'
+                                  : 'app:storage.removalQueued'
+                                : kept
+                                  ? 'app:storage.kept'
+                                  : marked
+                                    ? 'app:storage.willRemove'
+                                    : 'app:storage.notSelected',
+                            )}
+                          </div>
+                          <button className="block w-full break-all text-left" onClick={() => preview(copy.id)}>
+                            {copy.relativePath}
+                          </button>
+                        </div>
+                        {writable && !kept && (
                           <QuietButton
                             compact
-                            aria-pressed={keeper.id === copy.id}
-                            className={keeper.id === copy.id ? 'text-positive' : ''}
+                            disabled={groupBlocked || busy}
+                            aria-label={t('app:storage.keepCopy', { name: copy.relativePath })}
                             onClick={() =>
-                              setReview({
-                                ...review,
-                                keep: { ...keep, [g.hash]: copy.id },
-                                selected: selected.filter(id => id !== copy.id),
-                              })
+                              setReview(previous => ({
+                                ...previous,
+                                keep: { ...previous.keep, [g.hash]: copy.id },
+                                selected: previous.selected.filter(id => id !== copy.id),
+                              }))
                             }
                           >
-                            {t(keeper.id === copy.id ? 'app:storage.kept' : 'app:storage.keep')}
+                            {t('app:storage.keep')}
                           </QuietButton>
                         )}
                         <IconButton
@@ -251,34 +364,60 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
                           <FolderOpen className="size-4" />
                         </IconButton>
                       </div>
-                    ))}
-                    {g.count > g.copies.length && <p className="text-sm">{t('app:storage.limit')}</p>}
-                    {writable && (
-                      <QuietButton compact onClick={() => extras([g])}>
-                        {t('app:storage.selectGroup')}
-                      </QuietButton>
-                    )}
-                  </div>
-                )}
-              </div>
+                    )
+                  })}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  {copies.length > 3 && (
+                    <QuietButton
+                      compact
+                      onClick={() =>
+                        setReview(previous => ({
+                          ...previous,
+                          expanded: isOpen
+                            ? previous.expanded.filter(h => h !== g.hash)
+                            : [...previous.expanded, g.hash],
+                        }))
+                      }
+                    >
+                      {t(isOpen ? 'app:storage.less' : 'app:storage.showCopies', { n: copies.length - 3 })}
+                    </QuietButton>
+                  )}
+                  {writable && (
+                    <QuietButton
+                      compact
+                      disabled={groupBlocked || busy || selected.length >= 500}
+                      onClick={() => extras([g])}
+                    >
+                      {t('app:storage.selectGroup')}
+                    </QuietButton>
+                  )}
+                  {groupSelected > 0 && (
+                    <span className="text-sm text-danger">{t('app:storage.groupSelected', { n: groupSelected })}</span>
+                  )}
+                </div>
+                {g.count > g.copies.length && <p className="text-sm text-muted">{t('app:storage.limit')}</p>}
+              </article>
             )
           })}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="mr-auto text-sm text-muted">
+              {t('app:storage.page', { page: pages.length + 1, count: groups.length })}
+            </span>
             {cursor && (
               <QuietButton
-                disabled={!!removals.length}
-                onClick={() => setReview({ ...review, pages: pages.slice(0, -1) })}
+                disabled={!!removals.length || busy}
+                onClick={() => setReview({ ...review, selected: [], pages: pages.slice(0, -1) })}
               >
                 {t('app:storage.previous')}
               </QuietButton>
             )}
-            {groups.length === 10 && (
+            {nextCursor && (
               <QuietButton
-                disabled={!!removals.length}
-                onClick={() => {
-                  const last = groups.at(-1)!
-                  setReview({ ...review, pages: [...pages, '&extra=' + last.extraBytes + '&hash=' + last.hash] })
-                }}
+                disabled={!!removals.length || busy}
+                onPointerEnter={warmNext}
+                onFocus={warmNext}
+                onClick={() => setReview({ ...review, selected: [], pages: [...pages, nextCursor] })}
               >
                 {t('app:storage.next')}
               </QuietButton>
@@ -289,12 +428,13 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
               <span className="mr-auto">{summary}</span>
               <QuietButton onClick={() => setReview({ ...review, selected: [] })}>{t('app:storage.clear')}</QuietButton>
               <Button
-                disabled={scanning}
+                disabled={scanning || busy || cleanup.isPending || !!cleanup.error}
                 onClick={() => {
                   setDialog(true)
                   setPermanent(false)
                 }}
               >
+                <Trash2 className="size-4" />
                 {t('app:storage.review')}
               </Button>
             </div>
@@ -311,19 +451,31 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
         description={summary}
       >
         <div className="space-y-3 p-5 text-sm">
-          {removals.map(({ copy, keeper }) => (
-            <div key={copy.id} className="break-all border-b border-line pb-2">
-              <p className="text-positive">{t('app:storage.retain', { name: keeper.relativePath })}</p>
-              <p>{t('app:storage.remove', { name: copy.relativePath })}</p>
-            </div>
-          ))}
+          {groups
+            .filter(group => removals.some(removal => removal.hash === group.hash))
+            .map(group => (
+              <div key={group.hash} className="space-y-2 break-all rounded-lg border border-line p-3">
+                <div className="text-positive">
+                  <strong>{t('app:storage.kept')}</strong>
+                  <p>{retained(group).relativePath}</p>
+                </div>
+                <div className="text-danger">
+                  <strong>{t('app:storage.willRemove')}</strong>
+                  {removals
+                    .filter(removal => removal.hash === group.hash)
+                    .map(({ copy }) => (
+                      <p key={copy.id}>{copy.relativePath}</p>
+                    ))}
+                </div>
+              </div>
+            ))}
           {!permanent && (
             <QuietButton disabled={busy} className="text-danger" onClick={() => setPermanent(true)}>
               {t('app:storage.delete')}
             </QuietButton>
           )}
           <Button className="w-full" disabled={busy || !removals.length || !writable} onClick={() => void clean()}>
-            {t(permanent ? 'app:storage.delete' : 'app:storage.trash')}
+            {t(busy ? 'app:storage.queueing' : permanent ? 'app:storage.delete' : 'app:storage.trash')}
           </Button>
         </div>
       </Modal>

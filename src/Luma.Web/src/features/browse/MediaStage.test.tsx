@@ -971,6 +971,8 @@ it('loops the current viewer video, persists the choice, and does not change Fli
   )
   try {
     const player = container.querySelector('video')!
+    expect(screen.queryByRole('button', { name: 'Loop video' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'More options' }))
     const toggle = screen.getByRole('button', { name: 'Loop video' })
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(toggle)
@@ -987,6 +989,7 @@ it('loops the current viewer video, persists the choice, and does not change Fli
     reopened.unmount()
     const viewer = render(<MediaStage item={clip} autoplayNext onEnded={ended} onNavigate={vi.fn()} />)
     expect(viewer.container.querySelector('video')!.loop).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: 'More options' }))
     await userEvent.click(screen.getByRole('button', { name: 'Loop video' }))
     expect(viewer.container.querySelector('video')!.loop).toBe(false)
     fireEvent.ended(viewer.container.querySelector('video')!)
@@ -999,7 +1002,7 @@ it('loops the current viewer video, persists the choice, and does not change Fli
 
 it('rotates the same video element in quarter turns, swapping viewport dimensions and resetting for the next file', () => {
   const clip = { ...image, mediaType: 'video' }
-  const { container, rerender } = render(<MediaStage item={clip} onNavigate={vi.fn()} />)
+  const { container, rerender } = render(<MediaStage item={clip} optionsOpen onNavigate={vi.fn()} />)
   const player = container.querySelector('video')!
   const rotate = screen.getByRole('button', { name: 'Rotate video 90°' })
   player.currentTime = 12

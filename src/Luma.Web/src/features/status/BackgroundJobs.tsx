@@ -1,12 +1,12 @@
 import { t } from '../../lib/i18n'
 import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query'
-import { RefreshCw } from 'lucide-react'
+import { AlertCircle, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { IconButton } from '../../components/ui/Controls'
 import { Modal } from '../../components/ui/Modal'
 import { request, type IndexingStatus, type Scan } from '../browse/api'
 import { scanCheckpoint } from '../browse/scanCheckpoint'
-import type { components } from '../../lib/api/generated'
+import { fetchBackgroundTasks, isTaskRunning } from './taskActivity'
 import { TaskQueue } from './TaskQueue'
 
 export function BackgroundJobsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -34,8 +34,11 @@ export function BackgroundJobsButton({ libraryId, compact = false }: { libraryId
   const starting = useIsMutating({ predicate: mutation => mutation.options.mutationKey?.[0] === 'background-task' })
   const tasks = useQuery({
     queryKey: ['tasks'],
-    queryFn: ({ signal }) => request<components['schemas']['BackgroundTask'][]>('/api/tasks', signal),
+    queryFn: ({ signal }) => fetchBackgroundTasks(signal),
     refetchInterval: 3000,
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
+    retry: false,
   })
   const client = useQueryClient()
   const previous = useRef<Map<string, string> | null>(null)
@@ -51,20 +54,26 @@ export function BackgroundJobsButton({ libraryId, compact = false }: { libraryId
     previous.current = new Map(tasks.data.map(task => [task.id, task.state]))
     if (changed)
       for (const key of ['media', 'folders', 'libraries', 'trash', 'detail', 'neighbors', 'storage'])
-        void client.invalidateQueries({ queryKey: [key] })
+        void client.invalidateQueries({ queryKey: [key] }, { cancelRefetch: false })
   }, [client, tasks.data])
-  const busy =
-    !!starting ||
-    !!tasks.data?.some(task =>
-      ['queued', 'running', 'reserved', 'deleting', 'published', 'finalizing'].includes(task.state),
-    )
-  const attention = tasks.data?.some(task => task.state === 'needsAttention')
+  const busy = !tasks.isError && !!tasks.data?.some(isTaskRunning)
+  const attention = !tasks.isError && tasks.data?.some(task => task.state === 'needsAttention')
   useScanRefresh(libraryId)
-  const icon = (
-    <RefreshCw
-      className={`size-6 ${attention ? 'text-danger' : busy ? 'text-accent' : ''} ${busy ? 'motion-safe:animate-spin' : ''}`}
-      aria-hidden="true"
-    />
+  const icon = tasks.isError ? (
+    <AlertCircle className="size-6 text-danger" aria-hidden="true" />
+  ) : (
+    <span className="relative inline-flex">
+      <RefreshCw
+        className={`size-6 ${attention ? 'text-danger' : busy || starting ? 'text-accent' : ''} ${busy ? 'motion-safe:animate-spin' : ''}`}
+        aria-hidden="true"
+      />
+      {(busy || !!starting) && (
+        <span
+          className="absolute right-0 top-0 size-2 rounded-full border border-canvas bg-accent"
+          aria-hidden="true"
+        />
+      )}
+    </span>
   )
   return (
     <>
@@ -72,11 +81,15 @@ export function BackgroundJobsButton({ libraryId, compact = false }: { libraryId
         size={compact ? 'default' : 'large'}
         className={compact ? 'bg-canvas' : 'bg-canvas shadow-lg'}
         label={
-          attention
-            ? t('status:backgroundJobs.backgroundJobsNeedsAttention')
-            : busy
-              ? t('status:backgroundJobs.backgroundJobsRunning')
-              : t('status:backgroundJobs.backgroundJobs')
+          tasks.isError
+            ? t('status:backgroundJobs.backgroundJobsUnavailable')
+            : attention
+              ? t('status:backgroundJobs.backgroundJobsNeedsAttention')
+              : busy
+                ? t('status:backgroundJobs.backgroundJobsRunning')
+                : starting
+                  ? t('status:backgroundJobs.backgroundJobsSubmitting')
+                  : t('status:backgroundJobs.backgroundJobs')
         }
         onClick={() => setOpen(true)}
       >

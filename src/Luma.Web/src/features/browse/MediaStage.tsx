@@ -16,6 +16,8 @@ import {
   Pause,
   PictureInPicture2,
   Play,
+  Repeat,
+  RotateCw,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Field, IconButton, QuietButton, QuietLink, Range, Select } from '../../components/ui/Controls'
@@ -1032,9 +1034,6 @@ export function MediaStage({
             fullscreen={isFullscreen}
             pictureInPicture={pictureInPictureAvailable}
             autoplay={autoplayNext}
-            loop={viewerLoop}
-            onToggleLoop={toggleLoop}
-            onRotate={rotateVideo}
             onAutoplay={onAutoplayNextChange && (() => onAutoplayNextChange(!autoplayNext))}
             onTogglePlay={togglePlay}
             onToggleMute={toggleMute}
@@ -1202,6 +1201,18 @@ export function MediaStage({
                   </QuietButton>
                 </>
               )}
+            </>
+          )}
+          {isVideo && !reels && (
+            <>
+              <QuietButton aria-pressed={viewerLoop} onClick={toggleLoop}>
+                <Repeat className={`size-4 ${viewerLoop ? 'text-accent' : ''}`} />
+                {t('browse:videoControls.loopVideo')}
+              </QuietButton>
+              <QuietButton onClick={rotateVideo}>
+                <RotateCw className="size-4" />
+                {t('browse:videoControls.rotateVideo')}
+              </QuietButton>
             </>
           )}
           {reels && onOpenViewer && (
