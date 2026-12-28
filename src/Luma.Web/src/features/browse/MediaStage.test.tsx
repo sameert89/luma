@@ -958,3 +958,61 @@ it('pinches and pans video at the touched region without triggering volume, seek
   expect(player.currentTime).toBe(0)
   expect(navigate).not.toHaveBeenCalled()
 })
+
+it('loops the current viewer video, persists the choice, and does not change Flick looping', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  localStorage.removeItem('luma-video-loop')
+  const ended = vi.fn()
+  const clip = { ...image, mediaType: 'video' }
+  const { container, rerender, unmount } = render(
+    <MediaStage item={clip} autoplayNext onEnded={ended} onNavigate={vi.fn()} />,
+  )
+  try {
+    const player = container.querySelector('video')!
+    const toggle = screen.getByRole('button', { name: 'Loop video' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(player.loop).toBe(true)
+    fireEvent.ended(player)
+    expect(ended).not.toHaveBeenCalled()
+    rerender(<MediaStage item={{ ...clip, id: 2 }} autoplayNext onEnded={ended} onNavigate={vi.fn()} />)
+    expect(container.querySelector('video')!.loop).toBe(true)
+    unmount()
+    const reopened = render(<MediaStage item={clip} reels loop={false} onNavigate={vi.fn()} />)
+    expect(reopened.container.querySelector('video')!.loop).toBe(false)
+    expect(screen.queryByRole('button', { name: 'Loop video' })).not.toBeInTheDocument()
+    reopened.unmount()
+    const viewer = render(<MediaStage item={clip} autoplayNext onEnded={ended} onNavigate={vi.fn()} />)
+    expect(viewer.container.querySelector('video')!.loop).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: 'Loop video' }))
+    expect(viewer.container.querySelector('video')!.loop).toBe(false)
+    fireEvent.ended(viewer.container.querySelector('video')!)
+    expect(ended).toHaveBeenCalledOnce()
+  } finally {
+    localStorage.removeItem('luma-video-loop')
+    vi.restoreAllMocks()
+  }
+})
+
+it('rotates the same video element in quarter turns, swapping viewport dimensions and resetting for the next file', () => {
+  const clip = { ...image, mediaType: 'video' }
+  const { container, rerender } = render(<MediaStage item={clip} onNavigate={vi.fn()} />)
+  const player = container.querySelector('video')!
+  const rotate = screen.getByRole('button', { name: 'Rotate video 90°' })
+  player.currentTime = 12
+  for (const angle of [90, 180, 270, 0]) {
+    fireEvent.click(rotate)
+    expect(container.querySelector('video')).toBe(player)
+    expect(player.currentTime).toBe(12)
+    expect(player.style.transform).toBe(`translate(0px, 0px) scale(1)${angle ? ` rotate(${angle}deg)` : ''}`)
+    expect(player.style.width).toBe(angle % 180 ? '100cqh' : '')
+    expect(player.style.height).toBe(angle % 180 ? '100cqw' : '')
+  }
+  fireEvent.click(rotate)
+  rerender(<MediaStage item={{ ...clip, id: 2 }} onNavigate={vi.fn()} />)
+  expect(container.querySelector('video')!.style.transform).not.toContain('rotate')
+  expect(container.querySelector('video')!.style.width).toBe('')
+})

@@ -1,6 +1,17 @@
 import { t } from '../../lib/i18n'
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { ListVideo, Maximize, Minimize, Pause, PictureInPicture2, Play, Volume2, VolumeX } from 'lucide-react'
+import {
+  ListVideo,
+  Maximize,
+  Minimize,
+  Pause,
+  PictureInPicture2,
+  Play,
+  Repeat,
+  RotateCw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react'
 import { IconButton, QuietButton, Range, SeekRange } from '../../components/ui/Controls'
 
 export function formatTime(value: number) {
@@ -191,6 +202,9 @@ export function ViewerVideoControls({
   fullscreen,
   pictureInPicture,
   autoplay,
+  loop,
+  onToggleLoop,
+  onRotate,
   onTogglePlay,
   onToggleMute,
   onVolume,
@@ -210,6 +224,9 @@ export function ViewerVideoControls({
   fullscreen: boolean
   pictureInPicture: boolean
   autoplay?: boolean
+  loop: boolean
+  onToggleLoop: () => void
+  onRotate: () => void
   onTogglePlay: () => void
   onToggleMute: () => void
   onVolume: (value: number) => void
@@ -291,7 +308,27 @@ export function ViewerVideoControls({
           <PictureInPicture2 className="size-4" />
         </IconButton>
       )}
-      <div className="contents max-md:absolute max-md:bottom-24 max-md:left-2 max-md:flex max-md:gap-1">{captions}</div>
+      {/* Keep the extra actions with captions above the compact mobile bar rather than
+          forcing a third row of playback controls on a narrow phone. */}
+      <div className="contents max-md:absolute max-md:bottom-24 max-md:left-2 max-md:flex max-md:gap-1">
+        <IconButton
+          label={t('browse:videoControls.loopVideo')}
+          title={loop ? t('browse:videoControls.loopIsOn') : t('browse:videoControls.loopIsOff')}
+          aria-pressed={loop}
+          className="order-1 border-transparent max-md:bg-canvas"
+          onClick={onToggleLoop}
+        >
+          <Repeat className={`size-4 ${loop ? 'text-accent' : ''}`} />
+        </IconButton>
+        <IconButton
+          label={t('browse:videoControls.rotateVideo')}
+          className="order-1 border-transparent max-md:bg-canvas"
+          onClick={onRotate}
+        >
+          <RotateCw className="size-4" />
+        </IconButton>
+        {captions}
+      </div>
       <IconButton
         label={fullscreen ? t('browse:videoControls.exitFullscreen') : t('browse:videoControls.fullscreen')}
         className="order-1 border-transparent"

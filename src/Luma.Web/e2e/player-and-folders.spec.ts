@@ -133,3 +133,41 @@ test('fullscreen offers a visible exit and slideshows advance on their own', asy
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false)
   await expect(exit).toHaveCount(0)
 })
+
+test('viewer loops and rotates video without replacing the player on desktop and mobile', async ({ page }) => {
+  await page.goto('/?mediaType=video')
+  await page.getByTestId('media-cell').first().click()
+  const viewer = page.getByRole('dialog')
+  const video = viewer.locator('video')
+  const loop = viewer.getByRole('button', { name: 'Loop video', exact: true })
+  const rotate = viewer.getByRole('button', { name: 'Rotate video 90°', exact: true })
+  await expect(loop).toBeInViewport()
+  await expect(rotate).toBeInViewport()
+  await expect(loop).toHaveAttribute('aria-pressed', 'false')
+  await loop.click()
+  await expect(video).toHaveJSProperty('loop', true)
+  await expect(loop).toHaveAttribute('aria-pressed', 'true')
+  expect(await page.evaluate(() => localStorage.getItem('luma-video-loop'))).toBe('1')
+  await video.evaluate(element => element.setAttribute('data-rotation-test', 'same-player'))
+  await rotate.click()
+  await expect(video).toHaveAttribute('data-rotation-test', 'same-player')
+  // The rotated video element's bounding box matches its unrotated container, so
+  // object-fit can contain the entire picture at either desktop or mobile dimensions.
+  const dimensions = await video.evaluate(element => {
+    const bounds = element.getBoundingClientRect()
+    const container = element.parentElement!.getBoundingClientRect()
+    return {
+      width: bounds.width,
+      height: bounds.height,
+      availableWidth: container.width,
+      availableHeight: container.height,
+    }
+  })
+  expect(Math.abs(dimensions.width - dimensions.availableWidth)).toBeLessThan(2)
+  expect(Math.abs(dimensions.height - dimensions.availableHeight)).toBeLessThan(2)
+  await expect(video).toHaveCSS('transform', 'matrix(0, 1, -1, 0, 0, 0)')
+  await rotate.click()
+  await expect(video).toHaveCSS('transform', 'matrix(-1, 0, 0, -1, 0, 0)')
+  await loop.click()
+  await expect(video).toHaveJSProperty('loop', false)
+})

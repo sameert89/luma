@@ -39,6 +39,8 @@ import {
   Plus,
   Presentation,
   RefreshCw,
+  Repeat,
+  RotateCw,
   Search,
   Settings,
   Settings2,
@@ -767,6 +769,18 @@ export const guideSections: GuideSection[] = [
             name: t('help:guide.autoplayNextVideo'),
             where: t('help:guide.videoControlBarIncludingFullscreen'),
             what: t('help:guide.whenOnTheNextVideoStartsByItselfWhen'),
+          },
+          {
+            icons: [Repeat],
+            name: t('help:guide.loopVideo'),
+            where: t('help:guide.videoControlBarIncludingFullscreen'),
+            what: t('help:guide.loopVideoDescription'),
+          },
+          {
+            icons: [RotateCw],
+            name: t('help:guide.rotateVideo'),
+            where: t('help:guide.videoControlBarIncludingFullscreen'),
+            what: t('help:guide.rotateVideoDescription'),
           },
           {
             label: '1×',
