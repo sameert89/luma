@@ -239,7 +239,11 @@ public sealed class AdminAuth(Database database, IConfiguration configuration, I
 
     private static CookieOptions CookieOptions(HttpContext context, DateTimeOffset? expiry) => new()
     {
-        HttpOnly = true, Secure = context.Request.IsHttps, SameSite = SameSiteMode.Strict,
-        Path = "/", Expires = expiry, IsEssential = true
+        HttpOnly = true,
+        Secure = context.Request.IsHttps,
+        SameSite = SameSiteMode.Strict,
+        Path = "/",
+        Expires = expiry,
+        IsEssential = true
     };
 }
