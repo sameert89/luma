@@ -356,3 +356,34 @@ it('seeks a bounded window around an item beyond the retained pages and scrolls 
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', height)
   }
 })
+
+it('loads a restored folder page before starting the background source check', async () => {
+  let finish: (value: Response) => void = () => {}
+  const fetchMock = vi.fn((url: string) =>
+    url.endsWith('/index')
+      ? Promise.resolve(new Response(null, { status: 204 }))
+      : new Promise<Response>(resolve => {
+          finish = resolve
+        }),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  render(
+    <QueryClientProvider client={client}>
+      <Gallery
+        filters={{ libraryId: 1, folderId: 2 }}
+        selected={new Set()}
+        selecting={false}
+        onSelect={vi.fn()}
+        onOpen={vi.fn()}
+        scrollerRef={createRef<HTMLDivElement>()}
+      />
+    </QueryClientProvider>,
+  )
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/media?libraryId=1&folderId=2&limit=60'])
+  await act(async () => {
+    finish(Response.json({ items: [], nextCursor: null, previousCursor: null }))
+  })
+  await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/index'))).toBe(true))
+  expect(await screen.findByText('No media to show')).toBeVisible()
+})

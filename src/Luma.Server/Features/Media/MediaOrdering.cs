@@ -22,14 +22,14 @@ public sealed class MediaOrdering(MediaQuery query)
     // were listed under. Every other grouping keeps reading its key straight off the row.
     public bool ByTag => query.GroupBy == "tag";
     public string GroupFilter => ByTag ? "m.Id IN (SELECT mt.MediaId FROM MediaTags mt WHERE mt.TagId=@group)" : GroupExpression + "=@group";
-    public string NextGroup(string predicate, bool afterGroup, bool backward)
+    public string NextGroup(string predicate, bool afterGroup, bool backward, string source)
     {
         var direction = backward ? "DESC" : "ASC";
         if (ByTag)
             return $"SELECT t.Id FROM Tags t WHERE EXISTS(SELECT 1 FROM MediaTags mt JOIN Media m ON m.Id=mt.MediaId WHERE mt.TagId=t.Id AND {predicate})"
                 + (afterGroup ? $" AND (t.NormalizedKey,t.Id) {(backward ? "<" : ">")} (SELECT NormalizedKey,Id FROM Tags WHERE Id=@group)" : "")
                 + $" ORDER BY t.NormalizedKey {direction},t.Id {direction} LIMIT 1";
-        return $"SELECT {GroupExpression} FROM Media m WHERE {predicate}"
+        return $"SELECT {GroupExpression} FROM {source} WHERE {predicate}"
             + (afterGroup ? $" AND {GroupExpression} {(backward ? "<" : ">")} @group" : "")
             + $" ORDER BY {GroupExpression} {direction} LIMIT 1";
     }

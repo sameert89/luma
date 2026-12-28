@@ -65,10 +65,16 @@ internal static class Duplicates
     {
         if (kind is not ("all" or "image" or "video")) throw ApiRequestException.Invalid();
         await using var db = await database.OpenAsync(ct);
+        // SQLite executes synchronously; interrupt native work when the client leaves.
+        using var interrupt = ct.Register(() => SQLitePCL.raw.sqlite3_interrupt(db.Handle));
+        ct.ThrowIfCancellationRequested();
         var filter = kind == "all" ? "" : " AND m.MediaType=@kind";
+        // Hashes are sparse until a scan completes. Start with known hashes instead of
+        // scanning every media row in the library to discover whether it has a hash.
+        const string hashedCandidates = " FROM StorageHashes h CROSS JOIN Media m ON m.Id=h.MediaId AND m.SourceRevision=h.Revision WHERE " + Visible;
         var rows = await db.QueryAsync<(string Hash, long Extra, long Count, long Id, long Folder, string Path, long Size, long Revision)>(new CommandDefinition($"""
-            WITH candidates AS (
-                SELECT h.Xxh128,m.Id,m.FolderId,m.RelativePath,m.SizeBytes,m.SourceRevision {Join} {filter}
+            WITH candidates AS MATERIALIZED (
+                SELECT h.Xxh128,m.Id,m.FolderId,m.RelativePath,m.SizeBytes,m.SourceRevision {hashedCandidates} {filter}
             ), groupsPage AS (
                 SELECT Xxh128,SizeBytes,(COUNT(*)-1)*SizeBytes savings,COUNT(*) copies FROM candidates
                 GROUP BY Xxh128,SizeBytes HAVING COUNT(*)>1 AND (@extra IS NULL OR (savings,hex(Xxh128))<(@extra,@hash))

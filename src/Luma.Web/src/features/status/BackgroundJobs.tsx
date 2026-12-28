@@ -109,8 +109,17 @@ function useScanRefresh(libraryId?: number) {
     },
   }).data
   const checkpoint = scanCheckpoint(scan)
+  const previous = useRef<{ libraryId?: number; checkpoint: string | null }>({ checkpoint: null })
   useEffect(() => {
-    if (!checkpoint) return
+    // A historical scan is the baseline on app launch, not a new indexing event.
+    // Initial gallery requests already load current SQLite data. Immediately invalidating
+    // them again can restart slow queries just as the restored page is becoming usable.
+    if (previous.current.libraryId !== libraryId) previous.current = { libraryId, checkpoint: null }
+    if (!status.isSuccess || (id && !checkpoint)) return
+    const next = checkpoint ?? 'no-scan'
+    const baseline = previous.current.checkpoint
+    previous.current = { libraryId, checkpoint: next }
+    if (!checkpoint || baseline === null || baseline === next) return
     for (const key of ['media', 'folders', 'libraries', 'storage']) void client.invalidateQueries({ queryKey: [key] })
-  }, [client, checkpoint])
+  }, [client, checkpoint, libraryId, status.isSuccess, id])
 }

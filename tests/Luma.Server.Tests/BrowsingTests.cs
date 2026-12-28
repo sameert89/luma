@@ -14,6 +14,39 @@ namespace Luma.Server.Tests;
 public sealed class BrowsingTests
 {
     [Fact]
+    public async Task Small_video_folder_uses_folder_local_ordering_and_preserves_pagination()
+    {
+        await using var f = await PipelineFixture.CreateAsync();
+        await SeedAsync(f, 2500);
+        await using var db = await f.Database.OpenAsync(default);
+        var folder = await CreateCoverFolderAsync(db, 1, "videos", 1);
+        await db.ExecuteAsync("UPDATE Media SET FolderId=@folder, MediaType='video' WHERE Id<=30", new { folder });
+        await db.ExecuteAsync("ANALYZE;");
+        var browser = await BrowserAsync(f);
+        foreach (var sort in new[] { "modified", "name", "captured", "size", "type", "shuffle" })
+        {
+            foreach (var group in new[] { "none", "date", "type" })
+            {
+                var query = new MediaQuery { LibraryId = 1, FolderId = folder, Sort = sort, GroupBy = group, Limit = 60, Seed = "folder-test" }.Normalize();
+                var page = await browser.ListAsync(query, default);
+                Assert.Equal(30, page.Items.Count);
+                Assert.Null(page.NextCursor);
+                Assert.All(page.Items, item => Assert.Equal(folder, item.FolderId));
+                var paged = query with { Limit = 17 };
+                var first = await browser.ListAsync(paged, default);
+                var last = await browser.ListAsync(paged with { Cursor = first.NextCursor }, default);
+                Assert.Equal(page.Items.Select(x => x.Id), first.Items.Concat(last.Items).Select(x => x.Id));
+                Assert.Null(last.NextCursor);
+                var (predicate, parameters) = query.Predicate();
+                var source = MediaBrowser.DirectFolderSource(query, 30, 1024);
+                var plan = await db.QueryAsync($"EXPLAIN QUERY PLAN SELECT m.* FROM {source} WHERE {predicate} ORDER BY {new MediaOrdering(query).KeyExpression},m.Id LIMIT 61", parameters);
+                Assert.Contains(plan, row => ((string)row.detail).Contains("FolderId=?", StringComparison.Ordinal) &&
+                    ((string)row.detail).Contains("IX_Media_Folder", StringComparison.Ordinal));
+            }
+        }
+    }
+
+    [Fact]
     public async Task Folder_union_and_exact_file_filters_survive_search_and_label_lookup()
     {
         await using var f = await PipelineFixture.CreateAsync();

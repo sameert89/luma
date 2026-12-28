@@ -81,10 +81,12 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
   }, [review])
   const cursor = pages.at(-1) ?? ''
   const query = useQuery({
-    queryKey: ['storage', libraryId, 'duplicates', kind, cursor, job?.id, job?.state],
+    queryKey: ['storage', libraryId, 'duplicates', kind, cursor, job?.id, scanning ? 'active' : job?.state],
     queryFn: ({ signal }) =>
       request<Group[]>('/api/storage/duplicates?libraryId=' + libraryId + '&kind=' + kind + cursor, signal),
-    enabled: kind !== 'other',
+    enabled: kind !== 'other' && status.isSuccess,
+    refetchOnWindowFocus: false,
+    staleTime: 30_000,
   })
   const groups = query.data ?? []
   const retained = (g: Group) => g.copies.find(x => x.id === keep[g.hash]) ?? g.copies[0]

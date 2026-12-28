@@ -62,7 +62,6 @@ export function Gallery({
 }) {
   const client = useQueryClient()
   const pull = usePullToRefresh(scrollerRef, onPullRefresh)
-  const indexing = useFolderIndexing(filters.folderId)
   const query = useInfiniteQuery({
     queryKey: ['media', filters],
     queryFn: ({ pageParam, signal }) => mediaPage(filters, pageParam, signal),
@@ -77,13 +76,15 @@ export function Gallery({
     refetchInterval: state =>
       revealMediaId
         ? false
-        : indexing.waiting ||
-            state.state.data?.pages.some(page =>
+        : state.state.data?.pages.some(page =>
               page.items.some(item => !['ready', 'failed'].includes(item.thumbnail.status)),
             )
           ? 3000
           : false,
   })
+  // Load the indexed page before asking the server to probe/refresh the source folder.
+  // A resumed PWA must not compete with its own background indexing request.
+  const indexing = useFolderIndexing(filters.folderId, query.isFetched)
   // Tag grouping lists an item under each of its tags, so a cell is identified by its group and item,
   // not by the item alone: pages that overlap still collapse, repeats under other headers stay.
   const items = [
