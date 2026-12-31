@@ -116,8 +116,19 @@ test('native video plays, seeks, changes speed and offers external access on fai
   await expect(page).not.toHaveURL(/media=/)
   await page.goto('/?q=stage6-broken')
   await page.getByRole('button', { name: 'Open stage6-broken.mkv', exact: true }).click()
+  const popup = page.getByRole('dialog', { name: 'Video playback' })
+  await expect(popup.getByRole('status')).toContainText('copy its stream URL')
+  const playNow = popup.getByRole('button', { name: 'Play now (transcode)' })
+  const copy = popup.getByRole('button', { name: 'Copy stream URL' })
+  await expect(playNow).toBeInViewport()
+  await expect(copy).toBeInViewport()
+  const message = (await popup.getByRole('status').boundingBox())!
+  const primary = (await playNow.boundingBox())!
+  expect(message.width).toBeGreaterThanOrEqual(primary.width - 1)
+  expect(message.y + message.height).toBeLessThanOrEqual(primary.y)
+  expect(primary.y + primary.height).toBeLessThanOrEqual((await copy.boundingBox())!.y)
+  await popup.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'stage6-broken.mkv', exact: true })).toBeVisible()
-  await expect(page.getByRole('status')).toContainText('copy its stream URL')
   await (await viewerAction(page, 'View options')).click()
   await expect(page.getByRole('button', { name: 'Copy stream URL' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Download' })).toHaveAttribute('href', /download=true/)
@@ -231,7 +242,8 @@ test('mobile pinch zoom and pan retain swipe navigation for images and videos', 
   await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + 80, y, id: 0 }] })
   await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 80, y, id: 0 }] })
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await expect(viewer.locator('video')).toHaveAttribute('src', '/api/media/1490/original')
+  await expect(page.locator('video[src="/api/media/1490/original"]')).toBeAttached()
+  await page.getByRole('dialog', { name: 'Video playback' }).getByRole('button', { name: 'Close', exact: true }).click()
   await viewer.getByRole('button', { name: 'Close viewer', exact: true }).click()
   await expect(viewer).toBeHidden()
   await expect(page).not.toHaveURL(/media=/)
@@ -250,7 +262,7 @@ test('mobile pinch zoom and pan retain swipe navigation for images and videos', 
     touchPoints: [{ x: reelX, y: reelY - 80, id: 0 }],
   })
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await expect(reels.locator('[data-reel-state="current"] video')).toHaveAttribute('src', '/api/media/1490/original')
+  await expect(page.locator('[data-reel-state="current"] video')).toHaveAttribute('src', '/api/media/1490/original')
 })
 
 test('Flick promotes the same buffered video element without posters or loading overlays', async ({ page }) => {

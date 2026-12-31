@@ -15,6 +15,14 @@ describe('browser compatibility prediction', () => {
     expect(compatibilityIssue({ ...video, mediaType: 'image' }, probe)).toBeNull()
     expect(probe).not.toHaveBeenCalled()
   })
+  it('warns about a transport stream even when the filename and codecs suggest MP4', () => {
+    expect(
+      compatibilityIssue(
+        { ...video, videoPlayback: { ...video.videoPlayback, container: 'mpegts' } } as Media,
+        () => 'probably',
+      ),
+    ).toEqual({ kind: 'container', format: 'MPEG-TS' })
+  })
   it('identifies an unsupported container before checking codecs', () => {
     const probe = vi.fn(() => '')
     expect(compatibilityIssue({ ...video, extension: '.mkv' }, probe)).toEqual({ kind: 'container', format: 'MKV' })

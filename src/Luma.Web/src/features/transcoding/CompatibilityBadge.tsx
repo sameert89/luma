@@ -17,8 +17,12 @@ export function CompatibilityBadge({
 }) {
   const [open, setOpen] = useState(false)
   const issue = compatibilityIssue(item)
-  if (!issue) return null
-  const description = t(`browse:compatibility.${issue.kind}`, { format: issue.format })
+  const failedPreview =
+    item.mediaType === 'video' && (item.thumbnail?.status === 'failed' || item.preview?.status === 'failed')
+  if (!issue && !failedPreview) return null
+  const description = issue
+    ? t(`browse:compatibility.${issue.kind}`, { format: issue.format })
+    : t('browse:compatibility.previewFailed')
   return (
     <>
       <IconButton
@@ -33,6 +37,7 @@ export function CompatibilityBadge({
       {open && (
         <Modal open onOpenChange={setOpen} title={t('browse:compatibility.title')} description={description}>
           <div className="space-y-3 p-5">
+            <p className="text-sm">{description}</p>
             <p className="text-sm text-muted">{t('browse:compatibility.description')}</p>
             <QuietButton
               variant="accent"

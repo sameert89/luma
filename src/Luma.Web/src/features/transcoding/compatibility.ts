@@ -26,6 +26,7 @@ function browserCanPlay(type: string) {
 export function compatibilityIssue(item: PlaybackMedia, canPlay: CanPlay = browserCanPlay): CompatibilityIssue | null {
   if (item.mediaType !== 'video' || !item.videoPlayback || !item.extension) return null
   const info = item.videoPlayback
+  if (info.container === 'mpegts') return { kind: 'container', format: 'MPEG-TS' }
   const mime = containers[item.extension.toLowerCase()]
   if (!mime) return null
   if (!canPlay(mime)) return { kind: 'container', format: item.extension.toUpperCase().replace(/^\./, '') }

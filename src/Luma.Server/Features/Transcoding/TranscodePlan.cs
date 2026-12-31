@@ -91,9 +91,16 @@ public static class TranscodePlanner
         List<string> args = ["-hide_banner", "-loglevel", "error", "-nostdin", "-n", "-xerror", "-max_alloc", "268435456",
             "-filter_threads", threads.ToString(CultureInfo.InvariantCulture), "-threads", threads.ToString(CultureInfo.InvariantCulture)];
         if (encoder?.Device is { } device) args.AddRange(["-vaapi_device", device]);
-        if (segmentStart is { } start) args.AddRange(["-ss", start.ToString("F3", CultureInfo.InvariantCulture)]);
-        args.AddRange(["-protocol_whitelist", "file,pipe", "-f", MediaProcessor.VideoDemuxer(source), "-i", source,
+        var demuxer = MediaProcessor.VideoDemuxer(source);
+        // Transport streams often have no keyframe index. Seeking directly can
+        // discard all video until the next IDR, including the entire last segment.
+        // Decode a bounded preroll and trim it on the output side.
+        var preroll = demuxer == "mpegts" ? Math.Min(12, segmentStart ?? 0) : 0;
+        if (segmentStart is { } start && start > preroll)
+            args.AddRange(["-ss", (start - preroll).ToString("F3", CultureInfo.InvariantCulture)]);
+        args.AddRange(["-protocol_whitelist", "file,pipe", "-f", demuxer, "-i", source,
             "-map", "0:V:0", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", plan.PreserveMetadata ? "0" : "-1"]);
+        if (preroll > 0) args.AddRange(["-ss", preroll.ToString("F3", CultureInfo.InvariantCulture)]);
         args.AddRange(VideoArguments(plan, encoder, threads));
         if (plan.AudioCodec == "none") args.Add("-an");
         else if (plan.CopyAudio) args.AddRange(["-c:a", "copy"]);

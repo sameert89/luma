@@ -321,6 +321,7 @@ public sealed class TranscodeJobQueue(Database database, IndexingOptions indexin
         active[job.Id] = cancellation;
         var ct = cancellation.Token;
         string? path = null;
+        var stage = "probing";
         try
         {
             if ((await GetAsync(job.Id, ct)).State != "running") { cancellation.Cancel(); ct.ThrowIfCancellationRequested(); }
@@ -347,6 +348,7 @@ public sealed class TranscodeJobQueue(Database database, IndexingOptions indexin
             var last = Stopwatch.GetTimestamp();
             var result = await encoder.EncodeAsync(sourcePath, path, metadata, plan, threads, p =>
             {
+                stage = p.Stage + "/" + p.Encoder;
                 if (new DriveInfo(indexing.CachePath).AvailableFreeSpace < indexing.ReserveFreeBytes)
                     throw new ProcessingException("transcode_cache_full");
                 // FFmpeg progress occurs at one-second intervals. Only persist once per
@@ -361,6 +363,7 @@ public sealed class TranscodeJobQueue(Database database, IndexingOptions indexin
                 await FinishAsync(job, "skipped", "not_smaller", result.Bytes, ct);
                 return;
             }
+            stage = "publishing";
             await publisher.PublishAsync(job, source, path, result, ct);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -373,7 +376,8 @@ public sealed class TranscodeJobQueue(Database database, IndexingOptions indexin
         catch (Exception error)
         {
             var code = error switch { ApiRequestException api => api.Code, ProcessingException processing => processing.Code, IOException or UnauthorizedAccessException => "filesystem_unavailable", _ => "transcode_failed" };
-            logger.LogWarning("Transcode {Id} stopped: {Code}", job.Id, code);
+            logger.LogWarning("Transcode {Id} media {MediaId} stopped during {Stage}: {Code} {Detail}", job.Id, job.MediaId, stage, code,
+                (error as ProcessingException)?.Diagnostic ?? error.GetType().Name);
             await FinishAsync(job, "failed", code, null, CancellationToken.None);
         }
         finally

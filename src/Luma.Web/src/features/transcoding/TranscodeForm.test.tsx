@@ -94,3 +94,19 @@ it('hides permanent conversion actions for read-only libraries', async () => {
   await waitFor(() => expect(fetch).toHaveBeenCalled())
   expect(screen.queryByRole('button', { name: 'Transcode' })).not.toBeInTheDocument()
 })
+
+it('displays working encoders beside the check and refreshes on each request', async () => {
+  const fetcher = vi
+    .fn()
+    .mockImplementationOnce(() => response([{ name: 'libx264', hardware: false }]))
+    .mockImplementationOnce(() => response([]))
+  vi.stubGlobal('fetch', fetcher)
+  setup(<TranscodeForm selection={{ mediaIds: [1] }} onDone={vi.fn()} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Advanced settings' }))
+  const check = screen.getByRole('button', { name: 'Check available encoders' })
+  await userEvent.click(check)
+  await waitFor(() => expect(check.parentElement).toHaveTextContent('libx264 · Software'))
+  await userEvent.click(check)
+  expect(await screen.findByText('No working encoders found.')).toBeVisible()
+  expect(fetcher).toHaveBeenCalledTimes(2)
+})

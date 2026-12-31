@@ -144,12 +144,17 @@ public sealed class FfmpegTranscode(IndexingOptions indexing, MediaProcessor pro
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         }
         using var registration = ct.Register(Kill);
-        // Discard stderr, keeping memory bounded even for very long conversions. Do not expose
-        // raw FFmpeg errors containing private filesystem paths to clients.
+        // Retain a bounded tail for diagnostics even for long encodes.
+        var tail = new System.Text.StringBuilder();
         async Task DrainAsync()
         {
             var buffer = new char[4096];
-            while (await process.StandardError.ReadAsync(buffer, ct) > 0) { }
+            int count;
+            while ((count = await process.StandardError.ReadAsync(buffer, ct)) > 0)
+            {
+                tail.Append(buffer, 0, count);
+                if (tail.Length > 8192) tail.Remove(0, tail.Length - 8192);
+            }
         }
         async Task ProgressAsync()
         {
@@ -166,7 +171,7 @@ public sealed class FfmpegTranscode(IndexingOptions indexing, MediaProcessor pro
         {
             await Task.WhenAll(stderr, stdout, process.WaitForExitAsync(ct));
             ct.ThrowIfCancellationRequested();
-            if (process.ExitCode != 0) throw new ProcessingException("encode_failed");
+            if (process.ExitCode != 0) throw ProcessingException.ToolFailure("encode_failed", process.ExitCode, tail.ToString(), process.StartInfo.ArgumentList);
         }
         finally { Kill(); await process.WaitForExitAsync(CancellationToken.None); }
     }

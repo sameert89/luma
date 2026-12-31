@@ -41,10 +41,12 @@ public static class TranscodeEndpoints
             return TypedResults.NoContent();
         }).AddEndpointFilter<SameOriginFilter>().WithName("SetTranscodingSettings");
         routes.MapGet("/resources", (TranscodeScheduler scheduler) => TypedResults.Ok(scheduler.Snapshot)).WithName("GetTranscodingResources");
-        routes.MapGet("/encoders/{codec}", async (string codec, EncoderCapabilities capabilities, CancellationToken ct) =>
+        routes.MapGet("/encoders/{codec}", async (string codec, EncoderCapabilities capabilities, HttpContext context, CancellationToken ct) =>
         {
             if (codec is not ("h264" or "hevc" or "av1" or "vp9")) throw ApiRequestException.Invalid("Unknown video codec.");
-            try { return TypedResults.Ok(await capabilities.ForCodecAsync(codec, ct)); }
+            context.Response.Headers.CacheControl = "no-store";
+            try { return TypedResults.Ok(await capabilities.ForCodecAsync(codec, ct, refresh: true)); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new ApiRequestException(503, "encoder_unavailable", "FFmpeg encoder detection timed out."); }
             catch (ProcessingException) { throw new ApiRequestException(503, "encoder_unavailable", "FFmpeg encoder detection failed."); }
         }).WithName("GetTranscodeEncoders");
         routes.MapPost("/live/{mediaId:long}", async (long mediaId, LiveTranscodeRequest request, LiveTranscodes live, CancellationToken ct) =>

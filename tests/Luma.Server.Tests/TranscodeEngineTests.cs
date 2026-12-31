@@ -46,6 +46,34 @@ public sealed class TranscodeEngineTests
     }
 
     [Fact]
+    public async Task Transport_stream_named_mp4_can_be_probed_remuxed_and_streamed()
+    {
+        await using var fixture = await PipelineFixture.CreateAsync();
+        using var processor = new MediaProcessor(fixture.Options);
+        var source = Path.Combine(fixture.Root.Path, "Sub-Thai Sub-Eng.mp4");
+        await MediaProcessor.RunAsync(fixture.Options.FfmpegPath, ["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24000/1001",
+            "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "8", "-c:v", "libx264", "-profile:v", "baseline", "-threads", "1", "-c:a", "aac", "-f", "mpegts", source], default);
+        var metadata = await processor.ProbeAsync(source, default);
+        Assert.Equal("mpegts", metadata.Playback!.Container);
+        var caps = new EncoderCapabilities(fixture.Options, processor);
+        var first = await caps.ForCodecAsync("h264", default);
+        Assert.NotSame(first, await caps.ForCodecAsync("h264", default, refresh: true));
+        var engine = new FfmpegTranscode(fixture.Options, processor, caps);
+        var plan = TranscodePlanner.Plan(new(Encoder: "software"), metadata, new FileInfo(source).Length);
+        var output = Path.Combine(fixture.Options.CachePath, "converted.mp4");
+        var result = await engine.EncodeAsync(source, output, metadata, plan, 1, _ => { }, default);
+        Assert.Equal("mov", MediaProcessor.VideoDemuxer(output));
+        Assert.Equal("aac", result.Metadata.Playback!.AudioCodec);
+        await engine.EncodeSegmentAsync(source, output + ".ts", plan, 0, 6, 1, _ => { }, default);
+        await engine.EncodeSegmentAsync(source, output + ".last.ts", plan, 6, 2, 1, _ => { }, default);
+        await File.WriteAllTextAsync(source, "#EXTM3U\nhttp://example.invalid/sample.ts");
+        Assert.Equal("mov", MediaProcessor.VideoDemuxer(source));
+        var error = await Assert.ThrowsAsync<ProcessingException>(() => processor.ProbeAsync(source, default));
+        Assert.Contains("exit", error.Diagnostic);
+        Assert.DoesNotContain(source, error.Diagnostic);
+    }
+
+    [Fact]
     public async Task Scheduler_prioritizes_live_and_releases_cancelled_waiters()
     {
         var scheduler = new TranscodeScheduler();

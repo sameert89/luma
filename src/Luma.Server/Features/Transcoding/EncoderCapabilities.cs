@@ -11,13 +11,14 @@ public sealed class EncoderCapabilities(IndexingOptions options, MediaProcessor 
     private readonly ConcurrentDictionary<string, IReadOnlyList<EncoderCapability>> cache = new();
     private readonly SemaphoreSlim probeGate = new(1);
 
-    public async Task<IReadOnlyList<EncoderCapability>> ForCodecAsync(string codec, CancellationToken ct)
+    public async Task<IReadOnlyList<EncoderCapability>> ForCodecAsync(string codec, CancellationToken ct, bool refresh = false)
     {
-        if (cache.TryGetValue(codec, out var cached)) return cached;
+        if (!refresh && cache.TryGetValue(codec, out var cached)) return cached;
+        var previous = cache.GetValueOrDefault(codec);
         await probeGate.WaitAsync(ct);
         try
         {
-            if (cache.TryGetValue(codec, out cached)) return cached;
+            if (cache.TryGetValue(codec, out cached) && (!refresh || !ReferenceEquals(previous, cached))) return cached;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
             var listing = await MediaProcessor.RunAsync(options.FfmpegPath, ["-hide_banner", "-encoders"], timeout.Token);

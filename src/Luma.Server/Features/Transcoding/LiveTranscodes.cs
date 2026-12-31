@@ -53,7 +53,11 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
             probeTimeout.CancelAfter(TimeSpan.FromSeconds(30));
             MediaMetadata metadata;
             try { metadata = await processor.ProbeAsync(path, probeTimeout.Token); }
-            catch (ProcessingException) { throw new ApiRequestException(422, "invalid_video", "Video metadata could not be read."); }
+            catch (ProcessingException error)
+            {
+                logger.LogWarning("Live probe for media {MediaId} failed: {Code} {Detail}", mediaId, error.Code, error.Diagnostic);
+                throw new ApiRequestException(422, "invalid_video", "Video metadata could not be read.");
+            }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new ApiRequestException(503, "probe_timeout", "Video metadata read timed out."); }
             if (metadata.DurationMs is not > 0 or > 86_400_000)
                 throw ApiRequestException.Invalid("Live playback needs a known duration up to 24 hours.");
@@ -161,6 +165,7 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
                     }
                     catch (ProcessingException exception)
                     {
+                        logger.LogWarning("Live session {Id} segment {Index} failed: {Code} {Detail}", id, index, exception.Code, exception.Diagnostic);
                         Volatile.Write(ref session.Progress, new(exception.Code, "auto"));
                         throw new ApiRequestException(422, exception.Code, "The video could not be converted for playback.");
                     }

@@ -208,14 +208,18 @@ export function MediaStage({
   const isVideo = item.mediaType === 'video'
   const live = useLiveTranscode(item.id, presented)
   const [videoFailed, setVideoFailed] = useState(false)
+  const [liveFailed, setLiveFailed] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
   const requiresTranscode = isVideo && (videoFailed || !!compatibilityIssue(item))
   const liveSession = live.session
   function startLive(quality: LiveQuality = 'auto') {
     const position = video.current?.currentTime || watch.resume || 0
     setFailure('')
+    setLiveFailed(false)
     setFrameReadyId(null)
     video.current?.pause()
     setOptionsOpen(false)
+    setDismissed(false)
     void live.start(quality, position)
   }
   const captions = useCaptions(item.id, isVideo)
@@ -265,6 +269,8 @@ export function MediaStage({
     setOriginalId(null)
     setFailure('')
     setVideoFailed(false)
+    setLiveFailed(false)
+    setDismissed(false)
     setStreamLink(null)
     setLinkPending(false)
     setPlaying(false)
@@ -592,7 +598,16 @@ export function MediaStage({
     }
     const detach =
       player && liveSession
-        ? attachLiveVideo(player, liveSession, setFailure, () => !playbackSuspended.current)
+        ? attachLiveVideo(
+            player,
+            liveSession,
+            message => {
+              setLiveFailed(true)
+              setDismissed(false)
+              setFailure(message)
+            },
+            () => !playbackSuspended.current,
+          )
         : undefined
     if (player && !liveSession && !player.getAttribute('src')) player.src = originalUrl
     return () => {
@@ -624,6 +639,8 @@ export function MediaStage({
         .catch(error => {
           if (!disposed) {
             playbackFailed.current?.()
+            if (!player.error && error instanceof DOMException && error.name === 'NotSupportedError')
+              setVideoFailed(true)
             setFailure(
               current =>
                 current ||
@@ -961,10 +978,27 @@ export function MediaStage({
                 ready()
                 if (!video.current?.error) setFailure('')
               }}
-              onError={() => {
+              onError={async event => {
                 ready()
                 if (!preparing) playbackFailed.current?.()
+                const player = event.currentTarget
+                if (liveSession) setLiveFailed(true)
+                // A missing or offline original can surface as MEDIA_ERR_SRC_NOT_SUPPORTED.
+                // Verify only failed, unknown sources before offering server conversion.
+                if (player.error && !liveSession && !item.videoPlayback) {
+                  const response = await fetch(originalUrl, {
+                    headers: { Range: 'bytes=0-0' },
+                    signal: AbortSignal.timeout(5000),
+                  }).catch(() => null)
+                  void response?.body?.cancel()
+                  if (video.current !== player || !player.error || player.getAttribute('src') !== originalUrl) return
+                  if (!response?.ok) {
+                    setFailure(t('app:conversion.failures.source_unavailable'))
+                    return
+                  }
+                }
                 setVideoFailed(true)
+                setDismissed(false)
                 setFailure(
                   t(
                     liveSession
@@ -1177,42 +1211,56 @@ export function MediaStage({
             <Minimize className="size-5" />
           </IconButton>
         )}
-        {/* Reels has no chrome to carry a small status strip: a failed item must stay
-          legible against the full-bleed black stage, not read as an unresponsive one. */}
-        {(failure || live.error || (requiresTranscode && !liveSession) || live.pending) && reels && (
-          <div
-            className="absolute inset-x-6 top-1/2 z-10 -translate-y-1/2 space-y-2 rounded-2xl bg-canvas/90 p-4 text-center text-sm text-ink"
-            onPointerDown={event => event.stopPropagation()}
-            onPointerUp={event => event.stopPropagation()}
-          >
-            <p role="status">
+      </div>
+      {presented &&
+      isVideo &&
+      !dismissed &&
+      !optionsOpen &&
+      !streamLink &&
+      (live.pending || live.error || (requiresTranscode && !liveSession) || (liveSession && liveFailed)) ? (
+        <Modal
+          open
+          onOpenChange={open => {
+            if (!open) setDismissed(true)
+          }}
+          title={t('browse:compatibility.title')}
+          description={item.fileName}
+          portalContainer={isFullscreen ? (host.current ?? undefined) : undefined}
+        >
+          <div className="grid min-w-0 grid-cols-1 gap-3 p-5 text-sm">
+            <p role="status" className="break-words">
               {live.pending
                 ? t('browse:liveTranscode.starting')
                 : live.error || failure || t('browse:liveTranscode.incompatible')}
             </p>
-            {requiresTranscode && !liveSession && (
-              <Button disabled={live.pending} onClick={() => startLive()}>
-                {t('browse:liveTranscode.playNow')}
-              </Button>
-            )}
-            {presented && isVideo && <TranscodeAction libraryId={item.libraryId} onClick={openConversion} />}
-          </div>
-        )}
-      </div>
-      {(failure || live.error || (requiresTranscode && !liveSession) || live.pending) && !reels && (
-        <div className="flex flex-wrap items-center gap-2 bg-canvas px-3 py-2 text-sm text-ink">
-          <p role="status" className="flex-1">
-            {live.pending
-              ? t('browse:liveTranscode.starting')
-              : live.error || failure || t('browse:liveTranscode.incompatible')}
-          </p>
-          {requiresTranscode && !liveSession && (
             <Button disabled={live.pending} onClick={() => startLive()}>
               {t('browse:liveTranscode.playNow')}
             </Button>
-          )}
-          {presented && isVideo && <TranscodeAction libraryId={item.libraryId} onClick={openConversion} />}
-        </div>
+            <TranscodeAction
+              libraryId={item.libraryId}
+              enabled={!live.pending}
+              onClick={() => {
+                setDismissed(true)
+                openConversion()
+              }}
+            />
+            <QuietButton disabled={linkPending || live.pending} onClick={() => void copyStreamLink()}>
+              {t('browse:mediaStage.copyStreamURL')}
+            </QuietButton>
+          </div>
+        </Modal>
+      ) : (
+        presented &&
+        failure &&
+        !videoFailed &&
+        !requiresTranscode && (
+          <p
+            role="status"
+            className="pointer-events-none absolute inset-x-6 top-1/2 z-10 -translate-y-1/2 rounded-2xl bg-canvas/90 p-4 text-center text-sm text-ink"
+          >
+            {failure}
+          </p>
+        )
       )}
       <Modal
         open={optionsOpen}

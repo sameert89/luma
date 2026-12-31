@@ -8,9 +8,19 @@ using Luma.Server.Features.Indexing;
 
 namespace Luma.Server.MediaProcessing;
 
-public sealed class ProcessingException(string code, bool transient = false) : Exception(code)
+public sealed class ProcessingException(string code, bool transient = false, string? diagnostic = null) : Exception(code)
 {
     public string Code { get; } = code;
+    // Tool output is for server logs only. Keep client error codes stable.
+    internal string? Diagnostic { get; } = diagnostic;
+    internal static ProcessingException ToolFailure(string code, int exit, string stderr, IEnumerable<string> args)
+    {
+        var detail = stderr.Trim();
+        foreach (var path in args.Where(Path.IsPathFullyQualified))
+            detail = detail.Replace(path, "<file>", StringComparison.Ordinal);
+        detail = new string(detail.TakeLast(2048).Select(c => char.IsControl(c) ? ' ' : c).ToArray());
+        return new(code, diagnostic: $"exit {exit}: {detail}");
+    }
     public bool Transient { get; } = transient;
 }
 public sealed record VideoPlaybackMetadata(string? VideoCodec, string? VideoProfile, int? VideoLevel, string? PixelFormat,
@@ -186,13 +196,25 @@ public sealed class MediaProcessor(IndexingOptions options) : IDisposable
             ? date.ToUniversalTime().ToString("O") : null;
 
     // Do not auto-detect playlists disguised as supported videos: demuxers must not traverse source references.
-    internal static string VideoDemuxer(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    internal static string VideoDemuxer(string path)
     {
-        ".mp4" or ".m4v" or ".mov" => "mov",
-        ".mkv" or ".webm" => "matroska",
-        ".avi" => "avi",
-        _ => throw new ProcessingException("invalid_media")
-    };
+        var expected = Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".mp4" or ".m4v" or ".mov" => "mov",
+            ".mkv" or ".webm" => "matroska",
+            ".avi" => "avi",
+            _ => throw new ProcessingException("invalid_media")
+        };
+        // Some recorders save MPEG transport streams with an MP4 suffix. Require
+        // five aligned packet headers, keeping FFmpeg on an explicit demuxer.
+        if (expected != "mov") return expected;
+        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        Span<byte> header = stackalloc byte[188 * 4 + 4];
+        if (input.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) != header.Length) return expected;
+        for (var i = 0; i < header.Length; i += 188)
+            if (header[i] != 0x47 || (header[i + 3] & 0x30) == 0) return expected;
+        return "mpegts";
+    }
 
     public static async Task<string> RunAsync(string executable, IEnumerable<string> arguments, CancellationToken ct, IReadOnlyDictionary<string, string>? environmentOverrides = null)
     {
@@ -214,7 +236,7 @@ public sealed class MediaProcessor(IndexingOptions options) : IDisposable
         {
             await Task.WhenAll(output, errors, process.WaitForExitAsync(ct));
             ct.ThrowIfCancellationRequested();
-            if (process.ExitCode != 0) throw new ProcessingException("invalid_media");
+            if (process.ExitCode != 0) throw ProcessingException.ToolFailure("invalid_media", process.ExitCode, await errors, process.StartInfo.ArgumentList);
             return await output;
         }
         finally { Kill(process); await process.WaitForExitAsync(CancellationToken.None); }

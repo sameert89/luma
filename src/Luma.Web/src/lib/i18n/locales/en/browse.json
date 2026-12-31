@@ -18,7 +18,8 @@
     }
   },
   "compatibility": {
-    "title": "This video may need conversion",
+    "title": "Video playback",
+    "previewFailed": "Luma couldn’t prepare this video’s preview. Playback may also fail.",
     "container": "This browser reports no support for the {{format}} container.",
     "video": "This browser reports no support for the {{format}} video codec.",
     "audio": "This browser reports no support for the {{format}} audio codec.",

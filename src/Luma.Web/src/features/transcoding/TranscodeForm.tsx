@@ -42,6 +42,9 @@ const failureCodes = new Set([
   'source_changed',
   'not_smaller',
   'encoder_unavailable',
+  'invalid_media',
+  'encode_failed',
+  'tool_unavailable',
   'invalid_transcode',
   'invalid_request',
   'path_busy',
@@ -332,10 +335,27 @@ export function TranscodeForm({
                   ))}
                 </Select>
               </Field>
-              <div className="flex items-end">
+              <div className="flex min-w-0 flex-col justify-end gap-2">
                 <QuietButton disabled={detect.isPending || video === 'copy'} onClick={() => detect.mutate(video)}>
                   {t(detect.isPending ? 'app:transcodes.checking' : 'app:transcodes.check')}
                 </QuietButton>
+                {detect.error && (
+                  <p role="alert" className="text-sm text-danger">
+                    {errorMessage(detect.error)}
+                  </p>
+                )}
+                {detect.data && (
+                  <div role="status" className="space-y-1 text-sm">
+                    {detect.data.length
+                      ? detect.data.map(e => (
+                          <p key={e.name + e.device}>
+                            <strong>{e.name}</strong> ·{' '}
+                            {t(e.hardware ? 'app:transcodes.hardware' : 'app:transcodes.software')} {e.device}
+                          </p>
+                        ))
+                      : t('app:transcodes.none')}
+                  </div>
+                )}
               </div>
               <Field label={t('app:conversion.rate')}>
                 <Select
@@ -486,16 +506,6 @@ export function TranscodeForm({
                 </Select>
               </Field>
             </div>
-            {detect.error && (
-              <p role="alert" className="text-sm text-danger">
-                {errorMessage(detect.error)}
-              </p>
-            )}
-            {detect.data && (
-              <p role="status" className="text-sm text-muted">
-                {t('app:conversion.encodersFound', { count: detect.data.length })}
-              </p>
-            )}
             {(['toneMap', 'deinterlace', 'preserveMetadata', 'skipIfLarger', 'allowTrackLoss'] as const)
               .filter(key => key !== 'allowTrackLoss' || mode === 'replace')
               .map(key => (

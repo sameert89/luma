@@ -13,10 +13,17 @@ it('explains incompatibility on a focusable badge and lets the user try playback
     await userEvent.click(
       screen.getByRole('button', { name: 'This browser reports no support for the MKV container.' }),
     )
-    expect(screen.getByRole('dialog', { name: 'This video may need conversion' })).toBeVisible()
+    expect(screen.getByRole('dialog', { name: 'Video playback' })).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Open video' }))
     expect(onOpen).toHaveBeenCalledOnce()
   } finally {
     probe.mockRestore()
   }
+})
+
+it('warns about a failed preview without assuming a codec failure', async () => {
+  const item = { mediaType: 'video', thumbnail: { status: 'failed' }, videoPlayback: null } as Media
+  render(<CompatibilityBadge item={item} onOpen={vi.fn()} />)
+  await userEvent.click(screen.getByRole('button', { name: /couldn’t prepare this video/ }))
+  expect(screen.getByRole('dialog')).toHaveTextContent(/couldn’t prepare this video/)
 })
