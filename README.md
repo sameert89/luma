@@ -337,6 +337,8 @@ read/write, set Writable=true for it and enable File management in Settings.
 
 - **Health:** GET /healthz returns 204 when the HTTP service is available.
   Detailed status, including schema version, requires authentication at /api/status.
+  The runtime image includes curl. In Coolify, use an HTTP GET to
+  `http://127.0.0.1:5080/healthz` with expected status `204`.
 - **Backup:** Stop Luma before copying its data volume, including SQLite and
   associated files. Back up original media independently. Cache files can be
   regenerated; account credentials, tags and library state live in SQLite.
