@@ -253,15 +253,39 @@ public sealed class TranscodeJobQueue(Database database, IndexingOptions indexin
         // must survive restarts; their source is never deleted here.
         Directory.CreateDirectory(WorkPath);
         foreach (var file in Directory.EnumerateFiles(WorkPath)) File.Delete(file);
-        await using (var db = await database.OpenAsync(stoppingToken))
-            await db.ExecuteAsync(new CommandDefinition("""
-                UPDATE TranscodeJobs SET State='queued',Stage='queued',Percent=NULL,Fps=NULL,Speed=NULL,BytesWritten=NULL,EtaSeconds=NULL WHERE State='running';
-                UPDATE TranscodeJobs SET State='cancelled',Stage='cancelled',FinishedAt=@now WHERE State='cancelling'
-                """, new { now = DateTimeOffset.UtcNow.ToString("O") }, cancellationToken: stoppingToken));
+        await RecoverInterruptedAsync(stoppingToken);
         if (!operations.HasWritableLibraries) return;
         // Fixed worker count; the shared scheduler admits only available slots. No unbounded
         // per-file tasks even for a large batch. Publication monitoring is separate.
         await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => WorkerAsync(stoppingToken)).Append(MonitorAsync(stoppingToken)));
+    }
+
+    internal async Task RecoverInterruptedAsync(CancellationToken ct)
+    {
+        // A crash during the copy to the destination filesystem can leave a partial
+        // upload with no journal. Clean only interrupted, unjournaled job staging,
+        // before the jobs are requeued or marked cancelled.
+        IReadOnlyList<TranscodeJob> interrupted;
+        await using (var lookup = await database.OpenAsync(ct))
+            interrupted = (await lookup.QueryAsync<TranscodeJob>(new CommandDefinition(
+                "SELECT * FROM TranscodeJobs WHERE State IN ('running','cancelling') AND FileOperationId IS NULL", cancellationToken: ct))).AsList();
+        foreach (var job in interrupted)
+        {
+            ct.ThrowIfCancellationRequested();
+            await CleanupAsync(job, ct);
+        }
+        await using var db = await database.OpenAsync(ct);
+        await db.ExecuteAsync(new CommandDefinition("""
+            UPDATE TranscodeJobs SET State='queued',Stage='queued',Percent=NULL,Fps=NULL,Speed=NULL,BytesWritten=NULL,EtaSeconds=NULL WHERE State='running';
+            UPDATE TranscodeJobs SET State='cancelled',Stage='cancelled',FinishedAt=@now WHERE State='cancelling'
+            """, new { now = DateTimeOffset.UtcNow.ToString("O") }, cancellationToken: ct));
+    }
+
+    private async Task CleanupAsync(TranscodeJob job, CancellationToken ct)
+    {
+        try { await publisher.CleanupUnpublishedAsync(job, ct); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ApiRequestException)
+        { logger.LogWarning("Could not clean staging for transcode {Id}", job.Id); }
     }
 
     private async Task WorkerAsync(CancellationToken ct)
@@ -334,7 +358,7 @@ public sealed class TranscodeJobQueue(Database database, IndexingOptions indexin
             ct.ThrowIfCancellationRequested();
             if (result.Skipped)
             {
-                await FinishAsync(job.Id, "skipped", "not_smaller", result.Bytes, ct);
+                await FinishAsync(job, "skipped", "not_smaller", result.Bytes, ct);
                 return;
             }
             await publisher.PublishAsync(job, source, path, result, ct);
@@ -345,18 +369,18 @@ public sealed class TranscodeJobQueue(Database database, IndexingOptions indexin
             // touched if the journal transaction already committed.
         }
         catch (OperationCanceledException)
-        { await FinishAsync(job.Id, "cancelled", null, null, CancellationToken.None); }
+        { await FinishAsync(job, "cancelled", null, null, CancellationToken.None); }
         catch (Exception error)
         {
             var code = error switch { ApiRequestException api => api.Code, ProcessingException processing => processing.Code, IOException or UnauthorizedAccessException => "filesystem_unavailable", _ => "transcode_failed" };
             logger.LogWarning("Transcode {Id} stopped: {Code}", job.Id, code);
-            await FinishAsync(job.Id, "failed", code, null, CancellationToken.None);
+            await FinishAsync(job, "failed", code, null, CancellationToken.None);
         }
         finally
         {
             active.TryRemove(job.Id, out _);
             if (path is not null) try { File.Delete(path); } catch (IOException) { }
-            try { await publisher.CleanupUnpublishedAsync(job, CancellationToken.None); } catch (Exception error) when (error is IOException or UnauthorizedAccessException or ApiRequestException) { }
+            await CleanupAsync(job, CancellationToken.None);
         }
     }
 
@@ -370,8 +394,10 @@ public sealed class TranscodeJobQueue(Database database, IndexingOptions indexin
             """, new { id, p.Stage, p.Encoder, p.Percent, p.Fps, p.Speed, p.Bytes, p.EtaSeconds }, cancellationToken: ct));
     }
 
-    private async Task FinishAsync(string id, string state, string? code, long? bytes, CancellationToken ct)
+    private async Task FinishAsync(TranscodeJob job, string state, string? code, long? bytes, CancellationToken ct)
     {
+        await CleanupAsync(job, ct);
+        var id = job.Id;
         await using var db = await database.OpenAsync(ct);
         await db.ExecuteAsync(new CommandDefinition("""
             UPDATE TranscodeJobs SET State=CASE WHEN State='cancelling' THEN 'cancelled' ELSE @state END,

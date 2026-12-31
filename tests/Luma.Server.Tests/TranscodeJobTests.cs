@@ -138,6 +138,19 @@ public sealed class TranscodeJobTests
         Assert.Equal(2, (await queue.PreviewAsync(request, default)).Eligible);
         var batch = await queue.EnqueueAsync(request, default);
         Assert.Equal(2, batch.Queued);
+        var interrupted = await queue.BatchAsync(batch.BatchId, default);
+        var stages = interrupted.Select(job => MutationPaths.Internal(fixture.Root, MutationPaths.UploadDirectory, job.Id)).ToArray();
+        foreach (var stage in stages)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(stage)!);
+            await File.WriteAllTextAsync(stage, "partial conversion");
+        }
+        await db.ExecuteAsync("UPDATE TranscodeJobs SET State='running' WHERE Id=@Id", interrupted[0]);
+        await db.ExecuteAsync("UPDATE TranscodeJobs SET State='cancelling' WHERE Id=@Id", interrupted[1]);
+        await queue.RecoverInterruptedAsync(default);
+        Assert.Equal("queued", (await queue.GetAsync(interrupted[0].Id, default)).State);
+        Assert.Equal("cancelled", (await queue.GetAsync(interrupted[1].Id, default)).State);
+        Assert.All(stages, stage => Assert.False(File.Exists(stage)));
         await queue.CancelAsync(batch.BatchId, true, default);
         Assert.All(await queue.BatchAsync(batch.BatchId, default), job => Assert.Equal("cancelled", job.State));
         Assert.Equal(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM FileOperations"));
