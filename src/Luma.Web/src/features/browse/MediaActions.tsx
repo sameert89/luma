@@ -40,12 +40,9 @@ export function MediaActions({
       data-chrome
       className={`pointer-events-none absolute right-3 z-10 flex flex-col items-end gap-2 transition-opacity duration-200 sm:right-5 ${faded ? 'opacity-0' : ''} ${className}`}
     >
-      <div id={menuId} className="motion-drop" data-open={menuOpen} inert={!menuOpen}>
+      <div id={menuId} className={`motion-drop ${interactive}`} data-open={menuOpen} inert={!menuOpen}>
         {/* Short landscape screens scroll the menu rather than pushing it off the top. */}
-        {/* Only the actions take touches. Empty space beside narrower rows stays swipeable. */}
-        <div
-          className={`flex max-h-[calc(100dvh-15rem)] min-h-0 flex-col items-end gap-2 overflow-y-auto overflow-x-hidden pb-0.5 no-scrollbar ${faded ? '' : '*:pointer-events-auto'}`}
-        >
+        <div className="flex max-h-[calc(100dvh-15rem)] min-h-0 flex-col items-end gap-2 overflow-y-auto overflow-x-hidden pb-0.5 no-scrollbar">
           {children}
         </div>
       </div>

@@ -326,16 +326,14 @@ export function Viewer({
             menuLabel={t('browse:viewer.menu')}
             className="bottom-24 phone-portrait:bottom-32"
           >
-            <div className="flex items-center gap-2">
-              {item.mediaType === 'video' && <div className="contents" ref={setVideoActions} />}
-              <IconButton
-                label={t('browse:viewer.viewOptions')}
-                className={actionButton}
-                onClick={() => setOptionsOpen(true)}
-              >
-                <Settings2 className="size-4" />
-              </IconButton>
-            </div>
+            {item.mediaType === 'video' && <div className="contents" ref={setVideoActions} />}
+            <IconButton
+              label={t('browse:viewer.viewOptions')}
+              className={actionButton}
+              onClick={() => setOptionsOpen(true)}
+            >
+              <Settings2 className="size-4" />
+            </IconButton>
             <RenameFileAction
               mediaIds={[item.id]}
               libraryId={item.libraryId}

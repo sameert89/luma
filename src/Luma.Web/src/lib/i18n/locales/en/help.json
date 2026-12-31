@@ -306,7 +306,7 @@
     "volumeSlider": "Volume slider",
     "setsTheVolumeInFineSteps": "Adjust the sound to a comfortable level.",
     "autoplayNextVideo": "Autoplay next video",
-    "videoQuickActions": "Gallery viewer → three-dot menu, beside View options",
+    "videoQuickActions": "Gallery viewer → three-dot menu, above View options",
     "loopVideo": "Loop video",
     "loopVideoDescription": "Repeat the current video instead of advancing. Your choice is saved on this device and takes precedence over Autoplay. For Flick, use Auto-scroll.",
     "rotateVideo": "Rotate video 90°",
