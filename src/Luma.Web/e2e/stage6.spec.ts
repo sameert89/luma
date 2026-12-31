@@ -244,6 +244,8 @@ test('mobile pinch zoom and pan retain swipe navigation for images and videos', 
   await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 80, y, id: 0 }] })
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await expect(viewer.locator('video')).toHaveAttribute('src', '/api/media/1495/original')
+  // The player switches before the next item's neighbors have loaded.
+  await expect(viewer.getByRole('button', { name: 'Next item' })).toBeEnabled()
   await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + 80, y, id: 0 }] })
   await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 80, y, id: 0 }] })
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
