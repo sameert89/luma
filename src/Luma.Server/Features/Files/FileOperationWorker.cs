@@ -148,6 +148,17 @@ public sealed class FileOperationWorker(FileOperations operations, Database data
             if (row.ReplacementId is not null)
             {
                 var replacement = await operations.GetAsync(row.ReplacementId, ct);
+                if (row.Kind == "upload" && replacement.State == "queued")
+                {
+                    // For a transcode, verify the staged output BEFORE recycling the source.
+                    await using var lookup = await database.OpenAsync(ct);
+                    if (await lookup.ExecuteScalarAsync<bool>(new CommandDefinition("SELECT EXISTS(SELECT 1 FROM TranscodeJobs WHERE Id=@UploadId)", row, cancellationToken: ct)))
+                    {
+                        Verify(MutationPaths.Internal(root, MutationPaths.UploadDirectory, row.UploadId!), row);
+                        if (root.Key(replacement.Source) != root.Key(row.Destination!))
+                            FileOperations.EnsureDestination(root, row.Destination!);
+                    }
+                }
                 var replacementRecovering = replacement.State != "queued";
                 if (replacement.State == "queued") await StateAsync(replacement, "running", ct);
                 if (replacement.State != "completed")
@@ -271,7 +282,7 @@ public sealed class FileOperationWorker(FileOperations operations, Database data
             logger.LogWarning(error, "File operation {Operation} requires attention", row.Id);
             await using var db = await operations.OpenJournalAsync(CancellationToken.None);
             var code = error is ApiRequestException problem ? problem.Code : "filesystem_or_database_unavailable";
-            await db.ExecuteAsync(new CommandDefinition("UPDATE FileOperations SET State='needsAttention',RecoveryState=@State,RecoveryRequested=0,FailureCode=@code WHERE Id=@Id", new { row.Id, row.State, code }));
+            await db.ExecuteAsync(new CommandDefinition("UPDATE FileOperations SET State='needsAttention',RecoveryState=@State,RecoveryRequested=0,FailureCode=@code,QueueDismissed=0 WHERE Id=@Id", new { row.Id, row.State, code }));
         }
     }
 
@@ -368,6 +379,19 @@ public sealed class FileOperationWorker(FileOperations operations, Database data
         {
             await db.ExecuteAsync(new CommandDefinition("UPDATE UploadSessions SET State='completed',UpdatedAt=@now WHERE Id=@UploadId",
                 new { row.UploadId, now = DateTimeOffset.UtcNow.ToString("O") }, tx, cancellationToken: ct));
+            var conversion = await db.QuerySingleOrDefaultAsync<Transcoding.TranscodeJob>(new CommandDefinition("SELECT * FROM TranscodeJobs WHERE Id=@UploadId", row, tx, cancellationToken: ct));
+            if (conversion is not null)
+            {
+                var outputId = await db.ExecuteScalarAsync<long?>(new CommandDefinition("SELECT Id FROM Media WHERE LibraryId=@LibraryId AND PathKey=@key AND Availability='present'",
+                    new { row.LibraryId, key = root.Key(row.Destination!) }, tx, cancellationToken: ct)) ?? throw Attention("transcode_index_missing");
+                await db.ExecuteAsync(new CommandDefinition("""
+                    INSERT OR IGNORE INTO MediaTags(MediaId,TagId) SELECT @outputId,TagId FROM MediaTags WHERE MediaId=@MediaId;
+                    UPDATE Media SET Preference=(SELECT Preference FROM Media WHERE Id=@MediaId) WHERE Id=@outputId;
+                    INSERT OR IGNORE INTO WatchProgress(MediaId,PositionSeconds,DurationSeconds,WatchedSeconds,State,UpdatedAt)
+                      SELECT @outputId,PositionSeconds,DurationSeconds,WatchedSeconds,State,UpdatedAt FROM WatchProgress WHERE MediaId=@MediaId AND @OutputMode='replace';
+                    UPDATE TranscodeJobs SET State='completed',Stage='completed',Target=@target,OutputMediaId=@outputId,FinishedAt=@now,FailureCode=NULL WHERE Id=@Id;
+                    """, new { outputId, target = row.Destination, conversion.MediaId, conversion.OutputMode, conversion.Id, now = DateTimeOffset.UtcNow.ToString("O") }, tx, cancellationToken: ct));
+            }
         }
         if (row.Kind is "restore" or "purge")
             await db.ExecuteAsync(new CommandDefinition("UPDATE FileOperations SET Restored=1 WHERE Id=@RecycleId", row, tx, cancellationToken: ct));

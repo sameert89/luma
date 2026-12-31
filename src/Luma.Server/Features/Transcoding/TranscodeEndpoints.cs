@@ -9,6 +9,31 @@ public static class TranscodeEndpoints
     public static void MapTranscodes(this IEndpointRouteBuilder app)
     {
         var routes = app.MapGroup("/api/transcodes");
+        routes.MapPost("/preview", async (TranscodeJobRequest request, TranscodeJobQueue queue, CancellationToken ct) =>
+            TypedResults.Ok(await queue.PreviewAsync(request, ct))).AddEndpointFilter<SameOriginFilter>().WithName("PreviewTranscodeJobs");
+        routes.MapPost("/jobs", async (TranscodeJobRequest request, TranscodeJobQueue queue, CancellationToken ct) =>
+            TypedResults.Ok(await queue.EnqueueAsync(request, ct))).AddEndpointFilter<MutationAccessFilter>().WithName("EnqueueTranscodeJobs");
+        routes.MapGet("/jobs/{id}", async (string id, TranscodeJobQueue queue, CancellationToken ct) =>
+            TypedResults.Ok(await queue.GetAsync(id, ct))).WithName("GetTranscodeJob");
+        routes.MapGet("/batches/{id}", async (string id, TranscodeJobQueue queue, CancellationToken ct) =>
+            TypedResults.Ok(await queue.BatchAsync(id, ct))).WithName("GetTranscodeBatch");
+        routes.MapPost("/jobs/{id}/cancel", async (string id, TranscodeJobQueue queue, CancellationToken ct) =>
+        {
+            await queue.CancelAsync(id, false, ct);
+            return TypedResults.NoContent();
+        }).AddEndpointFilter<SameOriginFilter>().WithName("CancelTranscodeJob");
+        routes.MapPost("/batches/{id}/cancel", async (string id, TranscodeJobQueue queue, CancellationToken ct) =>
+        {
+            await queue.CancelAsync(id, true, ct);
+            return TypedResults.NoContent();
+        }).AddEndpointFilter<SameOriginFilter>().WithName("CancelTranscodeBatch");
+        routes.MapPost("/jobs/{id}/retry", async (string id, TranscodeJobQueue queue, CancellationToken ct) =>
+            TypedResults.Ok(await queue.RetryAsync(id, ct))).AddEndpointFilter<MutationAccessFilter>().WithName("RetryTranscodeJob");
+        routes.MapPost("/jobs/{id}/prioritize", async (string id, TranscodeJobQueue queue, CancellationToken ct) =>
+        {
+            await queue.MoveToFrontAsync(id, ct);
+            return TypedResults.NoContent();
+        }).AddEndpointFilter<SameOriginFilter>().WithName("PrioritizeTranscodeJob");
         routes.MapGet("/settings", (TranscodeSettings settings) => TypedResults.Ok(settings.Value)).WithName("GetTranscodingSettings");
         routes.MapPut("/settings", async (TranscodingSettings value, TranscodeSettings settings, CancellationToken ct) =>
         {

@@ -1152,6 +1152,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/transcodes/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PreviewTranscodeJobs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EnqueueTranscodeJobs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTranscodeJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/batches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTranscodeBatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/jobs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CancelTranscodeJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/batches/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CancelTranscodeBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/jobs/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RetryTranscodeJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/jobs/{id}/prioritize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PrioritizeTranscodeJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/transcodes/settings": {
         parameters: {
             query?: never;
@@ -2492,6 +2620,126 @@ export interface components {
             id: number;
             name: string;
         };
+        TranscodeBatchAccepted: {
+            batchId: string;
+            /** Format: int32 */
+            queued: number;
+            /** Format: int32 */
+            skipped: number;
+        };
+        TranscodeJob: {
+            id?: string;
+            batchId?: string;
+            /** Format: int64 */
+            mediaId?: number;
+            /** Format: int64 */
+            libraryId?: number;
+            fileName?: string;
+            outputMode?: string;
+            target?: string;
+            /** Format: int64 */
+            sourceBytes?: number;
+            /** Format: int64 */
+            estimatedBytes?: number | null;
+            /** Format: int64 */
+            outputBytes?: number | null;
+            /** Format: int64 */
+            outputMediaId?: number | null;
+            fileOperationId?: string | null;
+            state?: string;
+            stage?: string;
+            encoder?: string | null;
+            /** Format: double */
+            percent?: number | null;
+            /** Format: double */
+            fps?: number | null;
+            /** Format: double */
+            speed?: number | null;
+            /** Format: int64 */
+            bytesWritten?: number | null;
+            /** Format: int64 */
+            etaSeconds?: number | null;
+            failureCode?: string | null;
+            createdAt?: string;
+            finishedAt?: string | null;
+        };
+        TranscodeJobRequest: {
+            options: components["schemas"]["TranscodeOptions"];
+            /** @default copy */
+            outputMode: string;
+            mediaIds?: number[] | null;
+            /** Format: int64 */
+            folderId?: number | null;
+            /** @default false */
+            recursive: boolean;
+            /** @default .transcoded */
+            suffix: string;
+            /** @default false */
+            confirmReplace: boolean;
+        };
+        TranscodeOptions: {
+            /** @default web */
+            preset: string;
+            container?: string | null;
+            videoCodec?: string | null;
+            audioCodec?: string | null;
+            /** @default auto */
+            encoder: string;
+            rateControl?: string | null;
+            /** Format: int32 */
+            quality?: number | null;
+            /** Format: int32 */
+            videoBitrateKbps?: number | null;
+            /** Format: int32 */
+            targetSizeMb?: number | null;
+            /** Format: int32 */
+            maxWidth?: number | null;
+            /** Format: int32 */
+            maxHeight?: number | null;
+            /** Format: int32 */
+            maxFps?: number | null;
+            /**
+             * Format: int32
+             * @default 128
+             */
+            audioBitrateKbps: number;
+            /** Format: int32 */
+            audioChannels?: number | null;
+            /** @default balanced */
+            speed: string;
+            /** @default false */
+            deinterlace: boolean;
+            /** @default false */
+            toneMap: boolean;
+            /** @default true */
+            preserveMetadata: boolean;
+            /** @default false */
+            skipIfLarger: boolean;
+            /** @default false */
+            allowTrackLoss: boolean;
+        };
+        TranscodePreview: {
+            /** Format: int32 */
+            selected: number;
+            /** Format: int32 */
+            eligible: number;
+            /** Format: int64 */
+            sourceBytes: number;
+            /** Format: int64 */
+            estimatedBytes: number | null;
+            items: components["schemas"]["TranscodePreviewItem"][];
+        };
+        TranscodePreviewItem: {
+            /** Format: int64 */
+            mediaId: number;
+            fileName: string;
+            /** Format: int64 */
+            sourceBytes: number;
+            /** Format: int64 */
+            estimatedBytes: number | null;
+            target: string | null;
+            failureCode: string | null;
+        };
         TranscodeResources: {
             /** Format: int32 */
             running: number;
@@ -2581,6 +2829,8 @@ export interface components {
             /** Format: int64 */
             bitrate: number | null;
             colorTransfer: string | null;
+            /** Format: int32 */
+            extraStreams?: number | null;
         };
         WatchState: {
             /** Format: int64 */
@@ -4957,6 +5207,180 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SearchSuggestion"][];
                 };
+            };
+        };
+    };
+    PreviewTranscodeJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscodeJobRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodePreview"];
+                };
+            };
+        };
+    };
+    EnqueueTranscodeJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscodeJobRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodeBatchAccepted"];
+                };
+            };
+        };
+    };
+    GetTranscodeJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodeJob"];
+                };
+            };
+        };
+    };
+    GetTranscodeBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodeJob"][];
+                };
+            };
+        };
+    };
+    CancelTranscodeJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CancelTranscodeBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RetryTranscodeJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodeBatchAccepted"];
+                };
+            };
+        };
+    };
+    PrioritizeTranscodeJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

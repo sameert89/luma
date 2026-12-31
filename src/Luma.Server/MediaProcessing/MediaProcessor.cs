@@ -15,7 +15,7 @@ public sealed class ProcessingException(string code, bool transient = false) : E
 }
 public sealed record VideoPlaybackMetadata(string? VideoCodec, string? VideoProfile, int? VideoLevel, string? PixelFormat,
     string? VideoCodecTag, string? AudioCodec, string? AudioProfile, string? Container, string? FrameRate,
-    long? Bitrate, string? ColorTransfer);
+    long? Bitrate, string? ColorTransfer, int? ExtraStreams = null);
 public sealed record MediaMetadata(int Width, int Height, long? DurationMs, string? CapturedAt, VideoPlaybackMetadata? Playback = null);
 public sealed record GeneratedVariant(string Variant, string TemporaryPath, int Width, int Height);
 
@@ -170,7 +170,7 @@ public sealed class MediaProcessor(IndexingOptions options) : IDisposable
                 Text(stream, "pix_fmt"), Text(stream, "codec_tag_string"), Text(audio, "codec_name"), Text(audio, "profile"),
                 Text(format, "format_name"), Text(stream, "avg_frame_rate"),
                 long.TryParse(Text(format, "bit_rate"), CultureInfo.InvariantCulture, out var bitrate) ? bitrate : null,
-                Text(stream, "color_transfer"));
+                Text(stream, "color_transfer"), streams.Length - 1 - (audio.ValueKind == JsonValueKind.Object ? 1 : 0));
             return new(width, height, duration, captured, playback);
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException)

@@ -9,7 +9,7 @@ public sealed record TranscodeOptions(
     string Encoder = "auto", string? RateControl = null, int? Quality = null, int? VideoBitrateKbps = null,
     int? TargetSizeMb = null, int? MaxWidth = null, int? MaxHeight = null, int? MaxFps = null,
     int AudioBitrateKbps = 128, int? AudioChannels = null, string Speed = "balanced",
-    bool Deinterlace = false, bool ToneMap = false, bool PreserveMetadata = true, bool SkipIfLarger = false);
+    bool Deinterlace = false, bool ToneMap = false, bool PreserveMetadata = true, bool SkipIfLarger = false, bool AllowTrackLoss = false);
 
 public sealed record EncoderCapability(string Name, string Codec, bool Hardware, string? Device = null);
 public sealed record TranscodePlan(string Container, string VideoCodec, string AudioCodec, string RateControl, int Quality,

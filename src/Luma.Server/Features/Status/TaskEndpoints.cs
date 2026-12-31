@@ -1,5 +1,6 @@
 using Luma.Server.Features.Storage;
 using Dapper;
+using Luma.Server.Features.Transcoding;
 using Luma.Server.Features.Files;
 using Luma.Server.Features.Uploads;
 using Luma.Server.Features.Panels;
@@ -23,6 +24,7 @@ public static class TaskEndpoints
             await using var db = await database.OpenAsync(ct);
             using var tx = db.BeginTransaction();
             await db.ExecuteAsync(new CommandDefinition($"""
+                UPDATE TranscodeJobs SET QueueDismissed=1 WHERE State IN ('completed','cancelled','failed','skipped');
                 UPDATE DuplicateScans SET QueueDismissed=1 WHERE QueueDismissed=0 AND State NOT IN ('queued','running');
                 UPDATE ComicJobs SET QueueDismissed=1 WHERE State IN ('completed','failed','cancelled');
                 UPDATE UploadSessions SET QueueDismissed=1 WHERE State IN ('completed','cancelled');
@@ -35,6 +37,14 @@ public static class TaskEndpoints
         }).WithName("ClearFinishedBackgroundTasks");
         app.MapPost("/api/tasks/{id}/clear", async (string id, Database database, MutationAccess access, HttpContext context, CancellationToken ct) =>
         {
+            if (id.StartsWith("transcode-", StringComparison.Ordinal))
+            {
+                MutationAccess.CheckOrigin(context.Request);
+                await using var transcodeDb = await database.OpenAsync(ct);
+                if (await transcodeDb.ExecuteAsync(new CommandDefinition("UPDATE TranscodeJobs SET QueueDismissed=1 WHERE Id=@key AND State IN ('completed','cancelled','failed','skipped')", new { key = id[10..] }, cancellationToken: ct)) == 0)
+                    throw new ApiRequestException(409, "conflict", "Only finished conversions can be cleared.");
+                return TypedResults.NoContent();
+            }
             if (id.StartsWith("upload-", StringComparison.Ordinal))
             {
                 access.Authorize(context);
@@ -65,8 +75,14 @@ public static class TaskEndpoints
                 throw new ApiRequestException(409, "conflict", "Only finished tasks can be cleared. Cancel it first.");
             return TypedResults.NoContent();
         }).WithName("ClearBackgroundTask");
-        app.MapPost("/api/tasks/{id}/cancel", async (string id, DuplicateScans duplicates, MetadataJobs jobs, Database database, FileOperations operations, UploadSessions uploads, MutationAccess access, HttpContext context, CancellationToken ct) =>
+        app.MapPost("/api/tasks/{id}/cancel", async (string id, DuplicateScans duplicates, MetadataJobs jobs, Database database, FileOperations operations, UploadSessions uploads, TranscodeJobQueue transcodes, MutationAccess access, HttpContext context, CancellationToken ct) =>
         {
+            if (id.StartsWith("transcode-", StringComparison.Ordinal))
+            {
+                MutationAccess.CheckOrigin(context.Request);
+                await transcodes.CancelAsync(id[10..], false, ct);
+                return Results.NoContent();
+            }
             if (id.StartsWith("upload-", StringComparison.Ordinal))
             {
                 access.Authorize(context);
@@ -98,8 +114,13 @@ public static class TaskEndpoints
             return Results.Accepted($"/api/jobs/{key}", new JobAccepted(key));
         }).WithName("CancelBackgroundTask");
         // Queue again always creates a new task; the old record stays terminal and leaves the list.
-        app.MapPost("/api/tasks/{id}/queue", async (string id, DuplicateScans duplicates, Database database, MetadataJobs jobs, ScanWorker worker, ComicLibrary comics, MutationAccess access, HttpContext context, CancellationToken ct) =>
+        app.MapPost("/api/tasks/{id}/queue", async (string id, DuplicateScans duplicates, Database database, MetadataJobs jobs, ScanWorker worker, ComicLibrary comics, TranscodeJobQueue transcodes, MutationAccess access, HttpContext context, CancellationToken ct) =>
         {
+            if (id.StartsWith("transcode-", StringComparison.Ordinal))
+            {
+                access.Authorize(context);
+                return Results.Accepted(value: await transcodes.RetryAsync(id[10..], ct));
+            }
             var (kind, key) = Parse(id);
             if (kind == "duplicate")
             {
@@ -174,6 +195,10 @@ public static class TaskEndpoints
                 SELECT 'duplicate-'||d.Id,'duplicates',d.State,d.CreatedAt,d.Processed,d.Skipped,0,l.Name
                 FROM (SELECT * FROM DuplicateScans WHERE QueueDismissed=0 ORDER BY CASE WHEN State IN ('queued','running') THEN 0 ELSE 1 END,Id DESC LIMIT 50) d
                 JOIN Libraries l ON l.Id=d.LibraryId
+                UNION ALL
+                SELECT 'transcode-'||Id,'transcode',CASE WHEN State='publishing' THEN CASE WHEN Stage='needsAttention' THEN 'needsAttention' ELSE 'finalizing' END WHEN State='cancelling' THEN 'running' ELSE State END,CreatedAt,
+                  CAST(COALESCE(Percent,0) AS INTEGER),CASE WHEN State='failed' THEN 1 ELSE 0 END,100-CAST(COALESCE(Percent,0) AS INTEGER),FileName
+                FROM (SELECT * FROM TranscodeJobs WHERE QueueDismissed=0 ORDER BY CASE WHEN State IN ('queued','running','publishing','cancelling') THEN 0 ELSE 1 END,CreatedAt DESC LIMIT 50)
                 UNION ALL
                 SELECT 'comic-'||Id,'comics',State,CreatedAt,Processed,Failed,0,COALESCE(Source,'Comic archive discovery')
                 FROM (SELECT * FROM ComicJobs WHERE QueueDismissed=0 ORDER BY CASE WHEN State IN ('queued','running') THEN 0 ELSE 1 END,Id DESC LIMIT 50)

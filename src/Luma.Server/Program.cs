@@ -64,6 +64,8 @@ builder.Services.AddSingleton<FfmpegTranscode>();
 builder.Services.AddSingleton<TranscodeScheduler>();
 builder.Services.AddSingleton<TranscodeSettings>();
 builder.Services.AddSingleton<LiveTranscodes>();
+builder.Services.AddSingleton<TranscodePublisher>();
+builder.Services.AddSingleton<TranscodeJobQueue>();
 builder.Services.AddSingleton<Luma.Server.Features.Captions.CaptionContent>();
 builder.Services.AddSingleton<CacheAccessLog>();
 builder.Services.AddSingleton<TagService>();
@@ -84,6 +86,7 @@ if (Environment.GetEnvironmentVariable("LUMA_EXPORT_OPENAPI") != "1")
 {
     builder.Services.AddHostedService<FileStorageMonitor>();
     builder.Services.AddHostedService(services => services.GetRequiredService<LiveTranscodes>());
+    builder.Services.AddHostedService(services => services.GetRequiredService<TranscodeJobQueue>());
     builder.Services.AddHostedService(services => services.GetRequiredService<DuplicateScans>());
     builder.Services.AddHostedService(services => services.GetRequiredService<FileOperationWorker>());
     builder.Services.AddHostedService(services => services.GetRequiredService<ComicWorker>());

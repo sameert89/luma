@@ -4229,6 +4229,228 @@
         }
       }
     },
+    "/api/transcodes/preview": {
+      "post": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "PreviewTranscodeJobs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscodeJobRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscodePreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transcodes/jobs": {
+      "post": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "EnqueueTranscodeJobs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscodeJobRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscodeBatchAccepted"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transcodes/jobs/{id}": {
+      "get": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "GetTranscodeJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscodeJob"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transcodes/batches/{id}": {
+      "get": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "GetTranscodeBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TranscodeJob"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transcodes/jobs/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "CancelTranscodeJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/transcodes/batches/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "CancelTranscodeBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/transcodes/jobs/{id}/retry": {
+      "post": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "RetryTranscodeJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscodeBatchAccepted"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transcodes/jobs/{id}/prioritize": {
+      "post": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "PrioritizeTranscodeJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/transcodes/settings": {
       "get": {
         "tags": [
@@ -7843,6 +8065,329 @@
           }
         }
       },
+      "TranscodeBatchAccepted": {
+        "required": [
+          "batchId",
+          "queued",
+          "skipped"
+        ],
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "string"
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TranscodeJob": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "batchId": {
+            "type": "string"
+          },
+          "mediaId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "libraryId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "outputMode": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "sourceBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estimatedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "outputBytes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "outputMediaId": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "fileOperationId": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "encoder": {
+            "type": "string",
+            "nullable": true
+          },
+          "percent": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "fps": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "speed": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "bytesWritten": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "etaSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "failureCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "TranscodeJobRequest": {
+        "required": [
+          "options"
+        ],
+        "type": "object",
+        "properties": {
+          "options": {
+            "$ref": "#/components/schemas/TranscodeOptions"
+          },
+          "outputMode": {
+            "type": "string",
+            "default": "copy"
+          },
+          "mediaIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "nullable": true
+          },
+          "folderId": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "recursive": {
+            "type": "boolean",
+            "default": false
+          },
+          "suffix": {
+            "type": "string",
+            "default": ".transcoded"
+          },
+          "confirmReplace": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "TranscodeOptions": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "default": "web"
+          },
+          "container": {
+            "type": "string",
+            "nullable": true
+          },
+          "videoCodec": {
+            "type": "string",
+            "nullable": true
+          },
+          "audioCodec": {
+            "type": "string",
+            "nullable": true
+          },
+          "encoder": {
+            "type": "string",
+            "default": "auto"
+          },
+          "rateControl": {
+            "type": "string",
+            "nullable": true
+          },
+          "quality": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "videoBitrateKbps": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "targetSizeMb": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "maxWidth": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "maxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "maxFps": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "audioBitrateKbps": {
+            "type": "integer",
+            "format": "int32",
+            "default": 128
+          },
+          "audioChannels": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "speed": {
+            "type": "string",
+            "default": "balanced"
+          },
+          "deinterlace": {
+            "type": "boolean",
+            "default": false
+          },
+          "toneMap": {
+            "type": "boolean",
+            "default": false
+          },
+          "preserveMetadata": {
+            "type": "boolean",
+            "default": true
+          },
+          "skipIfLarger": {
+            "type": "boolean",
+            "default": false
+          },
+          "allowTrackLoss": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "TranscodePreview": {
+        "required": [
+          "selected",
+          "eligible",
+          "sourceBytes",
+          "estimatedBytes",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "selected": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "eligible": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sourceBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estimatedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TranscodePreviewItem"
+            }
+          }
+        }
+      },
+      "TranscodePreviewItem": {
+        "required": [
+          "mediaId",
+          "fileName",
+          "sourceBytes",
+          "estimatedBytes",
+          "target",
+          "failureCode"
+        ],
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sourceBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estimatedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "target": {
+            "type": "string",
+            "nullable": true
+          },
+          "failureCode": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "TranscodeResources": {
         "required": [
           "running",
@@ -8068,6 +8613,11 @@
           },
           "colorTransfer": {
             "type": "string",
+            "nullable": true
+          },
+          "extraStreams": {
+            "type": "integer",
+            "format": "int32",
             "nullable": true
           }
         }
