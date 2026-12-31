@@ -1392,6 +1392,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/transcodes/live/{id}/failure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReportLivePlaybackFailure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/transcodes/live/{id}": {
         parameters: {
             query?: never;
@@ -2465,6 +2481,13 @@ export interface components {
         PasswordChange: {
             currentPassword: string;
             newPassword: string;
+        };
+        PlaybackFailure: {
+            reason: string;
+            /** Format: int32 */
+            httpStatus?: number | null;
+            /** Format: int32 */
+            segment?: number | null;
         };
         PreferenceRequest: {
             preference: string;
@@ -5553,6 +5576,32 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveTranscodeStatus"];
+                };
+            };
+        };
+    };
+    ReportLivePlaybackFailure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackFailure"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

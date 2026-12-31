@@ -60,6 +60,8 @@ public static class TranscodeEndpoints
             live.SegmentAsync(id, index, context, ct)).WithName("GetLiveTranscodeSegment").Produces(200).Produces(206);
         routes.MapGet("/live/{id}/status", (string id, LiveTranscodes live) =>
             TypedResults.Ok(live.Status(id))).WithName("GetLiveTranscodeStatus");
+        routes.MapPost("/live/{id}/failure", (string id, PlaybackFailure failure, LiveTranscodes live) =>
+            TypedResults.Ok(live.ReportFailure(id, failure))).AddEndpointFilter<SameOriginFilter>().WithName("ReportLivePlaybackFailure");
         routes.MapDelete("/live/{id}", async (string id, LiveTranscodes live) =>
         {
             await live.CloseAsync(id);

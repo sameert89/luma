@@ -4674,6 +4674,46 @@
         }
       }
     },
+    "/api/transcodes/live/{id}/failure": {
+      "post": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "ReportLivePlaybackFailure",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackFailure"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveTranscodeStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/transcodes/live/{id}": {
       "delete": {
         "tags": [
@@ -7587,6 +7627,27 @@
           },
           "newPassword": {
             "type": "string"
+          }
+        }
+      },
+      "PlaybackFailure": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "httpStatus": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "segment": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
           }
         }
       },

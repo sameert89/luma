@@ -1050,7 +1050,7 @@ it('starts an explicit live conversion after playback failure and closes it when
   }
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/transcodes/live/1' && init?.method === 'POST') return new Response(JSON.stringify(created))
-    if (url.endsWith('/status'))
+    if (url.endsWith('/status') || url.endsWith('/failure'))
       return new Response(
         JSON.stringify({
           id: 'session1',
@@ -1076,6 +1076,17 @@ it('starts an explicit live conversion after playback failure and closes it when
     await user.click(screen.getByRole('button', { name: 'Play now (transcode)' }))
     await waitFor(() => expect(container.querySelector('video')).toHaveAttribute('src', created.playlistUrl))
     expect(fetchMock).toHaveBeenCalledWith('/api/transcodes/live/1', expect.objectContaining({ method: 'POST' }))
+    const player = container.querySelector('video')!
+    Object.defineProperty(player, 'error', { configurable: true, value: { code: 3, message: 'private file name' } })
+    fireEvent.error(player)
+    expect(await screen.findByText(/The browser couldn’t decode/)).toHaveTextContent('Session ID session1')
+    expect(await screen.findByText(/The server produced 1 segment with libx264/)).toBeVisible()
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/transcodes/live/session1/failure',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ reason: 'media3' }) }),
+    )
+    expect(screen.queryByText(/private file name/)).not.toBeInTheDocument()
+    Object.defineProperty(player, 'error', { value: null })
     rerender(<MediaStage item={{ ...item, id: 2 }} onNavigate={vi.fn()} />)
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(

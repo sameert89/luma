@@ -102,16 +102,71 @@ export function useLiveTranscode(mediaId: number, presented: boolean) {
   return { session, pending, error, status, segmentError, start, stop }
 }
 
-// Safari can consume HLS directly; other browsers use Media Source Extensions.
-// The large player library is only loaded after the user requests conversion.
+type PlaybackFailure = components['schemas']['PlaybackFailure']
+
+function playbackMessage({ reason, httpStatus, segment }: PlaybackFailure) {
+  let message: string
+  if (httpStatus === 401 || httpStatus === 403) message = t('browse:liveTranscode.denied')
+  else if (httpStatus === 404 || httpStatus === 410) message = t('browse:liveTranscode.expired')
+  else if (reason === 'unsupported') message = t('browse:liveTranscode.unsupported')
+  else if (reason === 'playerLoad') message = t('browse:liveTranscode.playerLoad')
+  else if (reason === 'media3' || reason.startsWith('mediaError_')) message = t('browse:liveTranscode.decode')
+  else if (reason === 'media4') message = t('browse:liveTranscode.format')
+  else if (reason === 'media1') message = t('browse:liveTranscode.aborted')
+  else if (reason === 'media2' || reason.startsWith('networkError_')) message = t('browse:liveTranscode.network')
+  else message = t('browse:liveTranscode.failed')
+  const details = [
+    reason,
+    httpStatus && `HTTP ${httpStatus}`,
+    segment != null && t('browse:liveTranscode.segment', { index: segment }),
+  ]
+  return message + ' (' + details.filter(Boolean).join(' · ') + ')'
+}
+
 export function attachLiveVideo(
   video: HTMLVideoElement,
   active: NonNullable<ReturnType<typeof useLiveTranscode>['session']>,
-  onError: (message: string) => void,
+  onError: (message: string, initial?: boolean) => void,
   shouldPlay: () => boolean,
 ) {
   let disposed = false
   let destroy: (() => void) | undefined
+  let reported = false
+  function fail(problem: PlaybackFailure) {
+    if (disposed || reported) return
+    reported = true
+    const message = playbackMessage(problem)
+    onError(message, true)
+    // A fatal player error may precede the next poll, or occur entirely in the browser.
+    void request<Status>(
+      `/api/transcodes/live/${active.session.id}/failure`,
+      AbortSignal.timeout(8000),
+      'POST',
+      problem,
+    )
+      .then(snapshot => {
+        if (disposed || !snapshot) return
+        const stage = snapshot.progress.stage
+        if (failureCodes.has(stage)) onError(transcodeFailure(stage) + ' ' + message)
+        else if (snapshot.cachedSegments > 0)
+          onError(
+            message +
+              ' ' +
+              t('browse:liveTranscode.produced', {
+                encoder: snapshot.progress.encoder,
+                count: snapshot.cachedSegments,
+              }),
+          )
+      })
+      .catch(err => {
+        if (!disposed && err instanceof ApiError && err.status === 404)
+          onError(t('browse:liveTranscode.expired') + ' ' + message)
+      })
+  }
+  function mediaError() {
+    fail({ reason: 'media' + (video.error?.code ?? 0) })
+  }
+  video.addEventListener('error', mediaError)
   const begin = () => {
     if (disposed) return
     if (active.position > 0) {
@@ -123,16 +178,21 @@ export function attachLiveVideo(
     }
     if (shouldPlay()) void video.play()?.catch(() => {})
   }
-  if (video.canPlayType('application/vnd.apple.mpegurl')) {
+  const nativeHls = video.canPlayType('application/vnd.apple.mpegurl')
+  function playNative() {
     video.addEventListener('loadedmetadata', begin, { once: true })
     video.src = active.session.playlistUrl
     destroy = () => video.removeEventListener('loadedmetadata', begin)
-  } else {
+  }
+  // Prefer HLS.js for same-origin requests and segment diagnostics when MSE is available.
+  if (nativeHls && typeof MediaSource === 'undefined') playNative()
+  else {
     void import('hls.js')
       .then(({ default: Hls }) => {
         if (disposed) return
         if (!Hls.isSupported()) {
-          onError(t('browse:liveTranscode.unsupported'))
+          if (nativeHls) playNative()
+          else fail({ reason: 'unsupported' })
           return
         }
         const player = new Hls({
@@ -153,17 +213,25 @@ export function attachLiveVideo(
           if (!disposed && shouldPlay()) void video.play()?.catch(() => {})
         })
         player.on(Hls.Events.ERROR, (_event, data) => {
-          if (data.fatal && !disposed) onError(t('browse:liveTranscode.failed'))
+          if (!data.fatal || disposed) return
+          const code = data.response?.code
+          const sn = data.frag?.sn
+          fail({
+            reason: (data.type + '_' + data.details).replace(/[^a-zA-Z0-9_]/g, '').slice(0, 64),
+            httpStatus: code && code >= 100 && code <= 599 ? code : undefined,
+            segment: typeof sn === 'number' && sn >= 0 ? sn : undefined,
+          })
         })
         player.attachMedia(video)
         player.loadSource(active.session.playlistUrl)
       })
       .catch(() => {
-        if (!disposed) onError(t('browse:liveTranscode.failed'))
+        if (!disposed) fail({ reason: 'playerLoad' })
       })
   }
   return () => {
     disposed = true
+    video.removeEventListener('error', mediaError)
     destroy?.()
   }
 }

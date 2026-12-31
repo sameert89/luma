@@ -64,6 +64,13 @@ public sealed class LiveTranscodeTests
         Assert.Equal(bytes.Length, status.CachedBytes);
         Assert.Equal(bytes, await client.GetByteArrayAsync(prefix + "/2.ts"));
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(prefix + "/3.ts")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(prefix + "/failure", new PlaybackFailure("private/path"))).StatusCode);
+        var report = new PlaybackFailure("media3");
+        var snapshot = await client.PostAsJsonAsync(prefix + "/failure", report);
+        snapshot.EnsureSuccessStatusCode();
+        Assert.Equal(1, (await snapshot.Content.ReadFromJsonAsync<LiveTranscodeStatus>())!.CachedSegments);
+        (await client.PostAsJsonAsync(prefix + "/failure", report)).EnsureSuccessStatusCode();
+        Assert.Single(messages, m => m.Contains($"Error Live session {session.Id} media {id} player failed: media3"));
         // A failed source check must be visible even when the player only reports a failed HLS request.
         await File.AppendAllTextAsync(source, "changed");
         Assert.Equal(HttpStatusCode.Conflict, (await client.GetAsync(prefix + "/0.ts")).StatusCode);

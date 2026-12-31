@@ -10,6 +10,7 @@ namespace Luma.Server.Features.Transcoding;
 
 public sealed record LiveTranscodeRequest(string Quality = "auto", string Encoder = "auto");
 public sealed record LiveTranscodeSession(string Id, string PlaylistUrl, long DurationMs, string Quality);
+public sealed record PlaybackFailure(string Reason, int? HttpStatus = null, int? Segment = null);
 public sealed record LiveTranscodeStatus(string Id, EncodeProgress Progress, int CachedSegments, long CachedBytes);
 
 public sealed class LiveTranscodes(Database database, IndexingOptions options, MediaProcessor processor, FfmpegTranscode engine,
@@ -40,6 +41,9 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
         public EncodeProgress Progress = new("ready", "auto");
         public long LastActivity = now.UtcTicks;
         public int Requests;
+        public int FailureReported;
+        public EncodeProgress? LastFailure;
+        public int FailedSegment = -1;
         public int Count => SegmentCount(Duration);
         public double Seconds(int index) => index == Count - 1 ? Duration / 1000d - index * SegmentSeconds : SegmentSeconds;
     }
@@ -122,6 +126,21 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
         return new(id, Volatile.Read(ref session.Progress), session.Segments.Count, session.Segments.Values.Sum());
     }
 
+    // Browser and HLS failures can happen after successful HTTP responses. Accept
+    // only bounded diagnostic identifiers, never player messages, URLs or headers.
+    public LiveTranscodeStatus ReportFailure(string id, PlaybackFailure failure)
+    {
+        var session = Get(id);
+        if (failure.Reason is not { Length: >= 1 and <= 64 } || failure.Reason.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_')
+            || failure.HttpStatus is < 100 or > 599 || failure.Segment is < 0 || failure.Segment >= session.Count)
+            throw ApiRequestException.Invalid("Invalid playback diagnostic.");
+        var progress = Volatile.Read(ref session.LastFailure) ?? Volatile.Read(ref session.Progress);
+        if (Interlocked.Exchange(ref session.FailureReported, 1) == 0)
+            logger.LogError("Live session {Id} media {MediaId} player failed: {Reason}, HTTP {HttpStatus}, segment {Segment}, server stage {Stage}, encoder {Encoder}, cached segments {Cached}",
+                id, session.Source.Id, failure.Reason, failure.HttpStatus, failure.Segment, progress.Stage, progress.Encoder, session.Segments.Count);
+        return new(id, progress, session.Segments.Count, session.Segments.Values.Sum());
+    }
+
     public async Task<IResult> SegmentAsync(string id, int index, HttpContext context, CancellationToken ct)
     {
         var session = Get(id);
@@ -186,6 +205,8 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
                             session.Segments[index] = bytes;
                             cacheBytes += bytes;
                         }
+                        if (session.FailedSegment == index)
+                            Volatile.Write(ref session.LastFailure, null);
                         Volatile.Write(ref session.Progress, new("ready", encoder, 100, Bytes: bytes));
                     }
                     finally { File.Delete(scratch); }
@@ -206,7 +227,10 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
                 logger.LogError("Live session {Id} media {MediaId} segment {Index} trace {TraceId} failed during {Stage} with {Encoder}: {Code} {Detail}",
                     id, session.Source.Id, index, System.Diagnostics.Activity.Current?.Id ?? context.TraceIdentifier, progress.Stage, progress.Encoder, code,
                     (error as ProcessingException)?.Diagnostic ?? (error as ApiRequestException)?.Message ?? error.GetType().Name);
-                Volatile.Write(ref session.Progress, new(code, progress.Encoder));
+                var failed = new EncodeProgress(code, progress.Encoder);
+                session.FailedSegment = index;
+                Volatile.Write(ref session.LastFailure, failed);
+                Volatile.Write(ref session.Progress, failed);
                 if (error is ApiRequestException) throw;
                 throw new ApiRequestException(422, code, "The video could not be converted for playback.");
             }

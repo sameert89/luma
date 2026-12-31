@@ -212,14 +212,14 @@ export function MediaStage({
   const isVideo = item.mediaType === 'video'
   const live = useLiveTranscode(item.id, presented)
   const [videoFailed, setVideoFailed] = useState(false)
-  const [liveFailed, setLiveFailed] = useState(false)
+  const [liveFailure, setLiveFailure] = useState('')
   const [dismissed, setDismissed] = useState(false)
   const requiresTranscode = isVideo && (videoFailed || !!compatibilityIssue(item))
   const liveSession = live.session
   function startLive(quality: LiveQuality = 'auto') {
     const position = video.current?.currentTime || watch.resume || 0
     setFailure('')
-    setLiveFailed(false)
+    setLiveFailure('')
     setFrameReadyId(null)
     video.current?.pause()
     setOptionsOpen(false)
@@ -273,7 +273,7 @@ export function MediaStage({
     setOriginalId(null)
     setFailure('')
     setVideoFailed(false)
-    setLiveFailed(false)
+    setLiveFailure('')
     setDismissed(false)
     setStreamLink(null)
     setLinkPending(false)
@@ -605,10 +605,9 @@ export function MediaStage({
         ? attachLiveVideo(
             player,
             liveSession,
-            message => {
-              setLiveFailed(true)
-              setDismissed(false)
-              setFailure(message)
+            (message, initial) => {
+              setLiveFailure(message)
+              if (initial) setDismissed(false)
             },
             () => !playbackSuspended.current,
           )
@@ -986,10 +985,10 @@ export function MediaStage({
                 ready()
                 if (!preparing) playbackFailed.current?.()
                 const player = event.currentTarget
-                if (liveSession) setLiveFailed(true)
+                if (liveSession) return // attachLiveVideo reports the native or HLS error.
                 // A missing or offline original can surface as MEDIA_ERR_SRC_NOT_SUPPORTED.
                 // Verify only failed, unknown sources before offering server conversion.
-                if (player.error && !liveSession && !item.videoPlayback) {
+                if (player.error && !item.videoPlayback) {
                   const response = await fetch(originalUrl, {
                     headers: { Range: 'bytes=0-0' },
                     signal: AbortSignal.timeout(5000),
@@ -1003,13 +1002,7 @@ export function MediaStage({
                 }
                 setVideoFailed(true)
                 setDismissed(false)
-                setFailure(
-                  t(
-                    liveSession
-                      ? 'browse:liveTranscode.failed'
-                      : 'browse:mediaStage.thisVideoCouldNotPlayCopyItsStreamURL',
-                  ),
-                )
+                setFailure(t('browse:mediaStage.thisVideoCouldNotPlayCopyItsStreamURL'))
               }}
               className={`pointer-events-none h-full w-full max-w-none shrink-0 ${reels && !frameReady ? 'opacity-0' : ''} ${displayFill ? 'object-cover' : 'object-contain'}`}
               style={
@@ -1221,7 +1214,7 @@ export function MediaStage({
       !dismissed &&
       !optionsOpen &&
       !streamLink &&
-      (live.pending || live.error || (requiresTranscode && !liveSession) || (liveSession && liveFailed)) ? (
+      (live.pending || live.error || (requiresTranscode && !liveSession) || (liveSession && liveFailure)) ? (
         <Modal
           open
           onOpenChange={open => {
@@ -1235,8 +1228,11 @@ export function MediaStage({
             <p role="status" className="select-text [overflow-wrap:anywhere]">
               {live.pending
                 ? t('browse:liveTranscode.starting')
-                : live.error || (liveFailed && live.segmentError) || failure || t('browse:liveTranscode.incompatible')}
-              {liveFailed && liveSession && (
+                : live.error || (liveSession && liveFailure) || failure || t('browse:liveTranscode.incompatible')}
+              {liveFailure && liveSession && live.segmentError && !liveFailure.includes(live.segmentError) && (
+                <span className="block">{live.segmentError}</span>
+              )}
+              {liveFailure && liveSession && (
                 <span className="block text-xs text-muted">
                   {t('browse:liveTranscode.sessionId', { id: liveSession.session.id })}
                 </span>
