@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import type { components } from '../../lib/api/generated'
 import { errorMessage, request } from '../browse/api'
 import { t } from '../../lib/i18n'
@@ -63,14 +62,34 @@ export function useLiveTranscode(mediaId: number, presented: boolean) {
       if (generation.current === requestGeneration) setPending(false)
     }
   }
-  const status = useQuery({
-    queryKey: ['live-transcode', session?.session.id],
-    enabled: !!session,
-    queryFn: ({ signal }) => request<Status>(`/api/transcodes/live/${session!.session.id}/status`, signal),
-    refetchInterval: 2000,
-    gcTime: 0,
-  })
-  return { session, pending, error, status: status.data, start, stop }
+  // A disabled React Query observer still creates a cache entry for every mounted
+  // viewer stage. Poll only an actual live session; ordinary Reels navigation
+  // must have exactly the same cache footprint as direct playback.
+  const [status, setStatus] = useState<Status>()
+  const sessionId = session?.session.id
+  useEffect(() => {
+    setStatus(undefined)
+    if (!sessionId) return
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    async function poll() {
+      try {
+        const next = await request<Status>(`/api/transcodes/live/${sessionId}/status`, controller.signal)
+        if (!controller.signal.aborted) setStatus(next)
+      } catch {
+        // Segment loading reports playback errors; a transient status failure
+        // should not interrupt playback.
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(poll, 2000)
+      }
+    }
+    void poll()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [sessionId])
+  return { session, pending, error, status, start, stop }
 }
 
 // Safari can consume HLS directly; other browsers use Media Source Extensions.
