@@ -1019,3 +1019,23 @@ it('rotates the same video element in quarter turns, swapping viewport dimension
   expect(container.querySelector('video')!.style.transform).not.toContain('rotate')
   expect(container.querySelector('video')!.style.width).toBe('')
 })
+
+it('creates a temporary external link instead of copying the authenticated original URL', async () => {
+  const user = userEvent.setup()
+  const clipboard = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+  const link = { url: '/api/stream?token=TEST', expiresAt: '2027-01-01T00:00:00Z' }
+  const fetchMock = vi.fn(async (url: string) =>
+    url.endsWith('/stream-links') ? new Response(JSON.stringify(link)) : new Response(null, { status: 204 }),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+  try {
+    render(<MediaStage item={{ ...image, mediaType: 'video' }} onNavigate={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: 'More options' }))
+    await user.click(screen.getByRole('button', { name: 'Copy stream URL' }))
+    await waitFor(() => expect(clipboard).toHaveBeenCalledWith(new URL(link.url, window.location.href).href))
+    expect(fetchMock).toHaveBeenCalledWith('/api/media/1/stream-links', expect.objectContaining({ method: 'POST' }))
+  } finally {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  }
+})

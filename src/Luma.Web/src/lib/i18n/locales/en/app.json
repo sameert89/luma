@@ -1,4 +1,16 @@
 {
+  "streamLinks": {
+    "title": "External stream links",
+    "description": "Open videos in VLC or another player without signing in. Anyone with a link can stream that video until it expires.",
+    "expiry": "Link validity",
+    "hours_one": "{{count}} hour",
+    "hours_other": "{{count}} hours",
+    "newLinksOnly": "Changing this only affects newly created links.",
+    "revokeAll": "Revoke all stream links",
+    "revokeDescription": "Existing links will stop working for new requests. Active transfers may finish.",
+    "revoked": "All stream links revoked.",
+    "cancel": "Cancel"
+  },
   "app": {
     "selectAtMost500ItemsAtATime": "You can select up to 500 items at once.",
     "selectedTheFirst500MatchingItemsBulkOperationsSupport": "Your selection includes the first 500 matches.",

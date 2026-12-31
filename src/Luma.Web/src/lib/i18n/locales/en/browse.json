@@ -293,8 +293,9 @@
     "fullscreen": "Fullscreen",
     "download": "Download",
     "copyStreamURL": "Copy stream URL",
-    "streamURLCopiedInVLCChooseOpenNetworkStream": "Link copied — ready to paste into VLC’s Open Network Stream.",
-    "copyTheDownloadLinkAndPasteTheStreamURL": "You can also copy the download link and open it as a network stream in your player."
+    "streamURLCopiedInVLCChooseOpenNetworkStream": "Temporary link copied — ready to paste into VLC’s Open Network Stream.",
+    "streamLinkDescription": "Copy this temporary link into an external player. Anyone with the link can stream this video.",
+    "streamLinkExpiry": "Expires {{expiry}}."
   },
   "randomUrls": {
     "randomMediaURL": "Random media URL",

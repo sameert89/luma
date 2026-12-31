@@ -20,14 +20,15 @@ import {
   RotateCw,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
-import { Field, IconButton, QuietButton, QuietLink, Range, Select } from '../../components/ui/Controls'
+import { Field, IconButton, Input, QuietButton, QuietLink, Range, Select } from '../../components/ui/Controls'
 import { CachedImage } from '../../components/ui/CachedImage'
 import { Modal } from '../../components/ui/Modal'
 import { useFullscreen } from './useFullscreen'
 import { useIdle } from './useIdle'
 import { useWatchProgress } from './useWatchProgress'
 import { ReelsSeek, ViewerVideoControls, formatTime } from './VideoControls'
-import { isGif, originalStandsIn, type Media } from './api'
+import { errorMessage, isGif, originalStandsIn, request, type Media } from './api'
+import type { components } from '../../lib/api/generated'
 import { CaptionControls, useCaptions } from './useCaptions'
 
 const loopKey = 'luma-video-loop'
@@ -170,6 +171,9 @@ export function MediaStage({
   const standIn = standInId === item.id
   const showOriginal = original || animated || standIn
   const [failure, setFailure] = useState('')
+  const [streamLink, setStreamLink] = useState<{ url: string; expiresAt: string } | null>(null)
+  const [linkPending, setLinkPending] = useState(false)
+  const linkRequest = useRef<AbortController | null>(null)
   const [localOptionsOpen, setLocalOptionsOpen] = useState(false)
   const optionsOpen = controlledOptionsOpen ?? localOptionsOpen
   const setOptionsOpen = onOptionsOpenChange ?? setLocalOptionsOpen
@@ -200,12 +204,44 @@ export function MediaStage({
   // Fullscreen chrome steps aside while media plays; a paused video keeps its controls.
   const chromeHidden = useIdle(isFullscreen && presented && (!isVideo || playing) && !optionsOpen)
   const originalUrl = `/api/media/${item.id}/original`
+  useEffect(() => () => linkRequest.current?.abort(), [item.id])
+  async function copyStreamLink() {
+    const controller = new AbortController()
+    linkRequest.current?.abort()
+    linkRequest.current = controller
+    setLinkPending(true)
+    try {
+      const link = await request<components['schemas']['StreamLinkResponse']>(
+        `/api/media/${item.id}/stream-links`,
+        controller.signal,
+        'POST',
+      )
+      controller.signal.throwIfAborted()
+      const url = new URL(link.url, window.location.href).href
+      try {
+        await navigator.clipboard.writeText(url)
+        if (!controller.signal.aborted) setFailure(t('browse:mediaStage.streamURLCopiedInVLCChooseOpenNetworkStream'))
+      } catch {
+        if (!controller.signal.aborted) setStreamLink({ ...link, url })
+      }
+      if (!controller.signal.aborted) setOptionsOpen(false)
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        setFailure(errorMessage(err))
+        setOptionsOpen(false)
+      }
+    } finally {
+      if (!controller.signal.aborted) setLinkPending(false)
+    }
+  }
   useLayoutEffect(() => {
     setZoom(1)
     setRotation(0)
     setPan({ x: 0, y: 0 })
     setOriginalId(null)
     setFailure('')
+    setStreamLink(null)
+    setLinkPending(false)
     setPlaying(false)
     setFrameReadyId(null)
     setSeekVisible(false)
@@ -1255,19 +1291,43 @@ export function MediaStage({
             {t('browse:mediaStage.download')}
           </QuietLink>
           {isVideo && (
-            <QuietButton
-              onClick={() => {
-                void navigator.clipboard
-                  ?.writeText(new URL(originalUrl, window.location.href).href)
-                  .then(() => setFailure(t('browse:mediaStage.streamURLCopiedInVLCChooseOpenNetworkStream')))
-                  .catch(() => setFailure(t('browse:mediaStage.copyTheDownloadLinkAndPasteTheStreamURL')))
-                setOptionsOpen(false)
-              }}
-            >
+            <QuietButton disabled={linkPending} onClick={() => void copyStreamLink()}>
               {t('browse:mediaStage.copyStreamURL')}
             </QuietButton>
           )}
         </div>
+      </Modal>
+      <Modal
+        open={streamLink !== null}
+        onOpenChange={open => {
+          if (!open) setStreamLink(null)
+        }}
+        title={t('browse:mediaStage.copyStreamURL')}
+        description={t('browse:mediaStage.streamLinkDescription')}
+      >
+        {streamLink && (
+          <div className="space-y-3 p-5">
+            <Field label={t('browse:mediaStage.copyStreamURL')}>
+              <Input readOnly value={streamLink.url} onFocus={event => event.target.select()} />
+            </Field>
+            <p className="text-sm text-muted">
+              {t('browse:mediaStage.streamLinkExpiry', { expiry: new Date(streamLink.expiresAt).toLocaleString() })}
+            </p>
+            <Button
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(streamLink.url)
+                  setStreamLink(null)
+                  setFailure(t('browse:mediaStage.streamURLCopiedInVLCChooseOpenNetworkStream'))
+                } catch {
+                  /* The selectable field remains available for manual copying. */
+                }
+              }}
+            >
+              {t('browse:mediaStage.copyStreamURL')}
+            </Button>
+          </div>
+        )}
       </Modal>
     </div>
   )

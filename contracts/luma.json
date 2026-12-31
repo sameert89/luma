@@ -2504,6 +2504,179 @@
         }
       }
     },
+    "/api/media/{id}/stream-links": {
+      "post": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "CreateStreamLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamLinkResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "RevokeMediaStreamLinks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/stream-links/settings": {
+      "get": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "GetStreamLinkSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamLinkSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "SetStreamLinkSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamLinkSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/stream-links": {
+      "delete": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "RevokeStreamLinks",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/stream": {
+      "get": {
+        "tags": [
+          "StreamLinkEndpoints"
+        ],
+        "operationId": "GetLinkedStream",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "206": {
+            "description": "Partial Content"
+          },
+          "304": {
+            "description": "Not Modified"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "416": {
+            "description": "Range Not Satisfiable"
+          }
+        }
+      },
+      "head": {
+        "tags": [
+          "StreamLinkEndpoints"
+        ],
+        "operationId": "HeadLinkedStream",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "206": {
+            "description": "Partial Content"
+          },
+          "304": {
+            "description": "Not Modified"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "416": {
+            "description": "Range Not Satisfiable"
+          }
+        }
+      }
+    },
     "/api/media/{id}/progress": {
       "get": {
         "tags": [
@@ -7222,6 +7395,34 @@
           }
         }
       },
+      "StreamLinkResponse": {
+        "required": [
+          "url",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "StreamLinkSettings": {
+        "required": [
+          "expiryHours"
+        ],
+        "type": "object",
+        "properties": {
+          "expiryHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "TagGroupPage": {
         "required": [
           "items",
@@ -7403,6 +7604,9 @@
   "tags": [
     {
       "name": "Luma.Server"
+    },
+    {
+      "name": "StreamLinkEndpoints"
     },
     {
       "name": "StorageEndpoints"

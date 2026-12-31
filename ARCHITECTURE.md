@@ -332,5 +332,7 @@ an HttpOnly, SameSite=Strict cookie (Secure over HTTPS); only token hashes are
 held in server memory. Restart, password change and recovery revoke sessions.
 The API middleware gates every API route, including thumbnails, originals,
 streams, writes and administrative operations. The public auth endpoints are
-explicitly marked; random media is the only configurable exception. See the
+explicitly marked. Random media has an opt-in anonymous mode, and the dedicated
+external stream endpoint accepts only a short-lived, video-scoped bearer link.
+The original-media endpoint remains protected. See the
 README for deployment, TLS, recovery and integration guidance.

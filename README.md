@@ -91,6 +91,23 @@ any client that can reach Luma to request random media from any library.
 Disabling the setting takes effect immediately. This setting is global, not
 specific to the generated link.
 
+### External player links
+
+In a video viewer's options, choose **Copy stream URL** and paste the temporary
+link into VLC or another network player. No Luma login is required to use that
+link; anyone holding it can stream the indexed video until it expires. Links
+are read-only, support range requests, and expire after 24 hours by default.
+Change the lifetime in **Settings → Gallery → External stream links** (1–168
+hours). The new lifetime applies to newly created links. Revoke all active
+links from the same section or revoke a video's links through its API.
+
+The original media API remains authenticated. Links are invalidated when the
+indexed identity or file fingerprint changes. They are stored as token hashes
+in SQLite and survive server restarts. Revocation blocks new requests, not an
+already-open transfer. Use HTTPS for remote access. Treat the URL like a
+password: avoid sharing it publicly, and configure reverse-proxy access logs
+and diagnostics not to record the `token` query parameter.
+
 ### HTTPS
 
 HTTPS is required for authenticated requests outside native loopback by
