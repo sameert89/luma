@@ -39,7 +39,7 @@ const response = (data: unknown) =>
   Promise.resolve(new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } }))
 
 it('reviews a mixed selection, requires explicit replacement consent and queues only on confirmation', async () => {
-  const fetcher = vi.fn((url: string, _init?: RequestInit) =>
+  const fetcher = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(url =>
     response(url.endsWith('/preview') ? preview : { batchId: 'batch', queued: 1, skipped: 1 }),
   )
   vi.stubGlobal('fetch', fetcher)
@@ -67,7 +67,7 @@ it('reviews a mixed selection, requires explicit replacement consent and queues 
 })
 
 it('defaults to non-destructive copies and resets reviewed options after edits', async () => {
-  const fetcher = vi.fn((_url: string, _init?: RequestInit) => response(preview))
+  const fetcher = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() => response(preview))
   vi.stubGlobal('fetch', fetcher)
   setup(<TranscodeForm selection={{ folderId: 9 }} initialPreset="space" onDone={vi.fn()} />)
   expect(screen.getByLabelText('Output')).toHaveValue('copy')
