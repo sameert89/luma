@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using Dapper;
 using Luma.Server.Data;
 using Luma.Server.Features.Indexing;
@@ -82,7 +83,9 @@ public sealed class GeneratedCache(Database database, IndexingOptions options)
                     """, entry, tx, cancellationToken: ct));
             await db.ExecuteAsync(new CommandDefinition("""
                 UPDATE Media SET Width=@Width,Height=@Height,DurationMs=@DurationMs,CapturedAt=@CapturedAt,
-                  EffectiveDate=COALESCE(@CapturedAt,ModifiedAt),ProcessingStatus='ready' WHERE Id=@MediaId AND SourceRevision=@SourceRevision;
+                  EffectiveDate=COALESCE(@CapturedAt,ModifiedAt),ProcessingStatus='ready',
+                  VideoPlaybackJson=@playback,VideoProbeRevision=CASE WHEN @playback IS NULL THEN NULL ELSE @SourceRevision END
+                  WHERE Id=@MediaId AND SourceRevision=@SourceRevision;
                 UPDATE ProcessingJobs SET State=CASE WHEN WantPreview=1 AND NOT @previewed THEN 'pending' ELSE 'ready' END,
                   Claim=NULL,LeaseUntil=NULL,FailureCode=NULL
                   WHERE MediaId=@MediaId AND SourceRevision=@SourceRevision AND EncoderVersion=@EncoderVersion AND Claim=@Claim;
@@ -96,6 +99,7 @@ public sealed class GeneratedCache(Database database, IndexingOptions options)
                 metadata.Height,
                 metadata.DurationMs,
                 metadata.CapturedAt,
+                playback = metadata.Playback is null ? null : JsonSerializer.Serialize(metadata.Playback),
                 // A preview requested while a thumbnail-only job was running stays queued (at its priority).
                 previewed = variants.Any(x => x.Variant == "preview")
             }, tx, cancellationToken: ct));

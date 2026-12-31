@@ -6,7 +6,7 @@ It is designed for modest hardware, with read-only originals by default.
 
 ## Features
 
-- **Gallery** — browse folders, search, filter, tag, favourite and view photos and videos in thumbnail or details view.
+- **Gallery** — browse folders, search, filter, tag, favourite and view photos and videos in thumbnail or details view. Video thumbnails warn when the current browser reports an unsupported format.
 - **Flick** — a vertical, swipeable feed for videos and animated images.
 - **Panels** — comic bookshelves, PDF/CBZ reading and saved progress.
 - **Storage** — interactive usage analysis, largest files and folders, and background duplicate detection.
@@ -90,6 +90,17 @@ authentication** in the Random media URL dialog only if you intentionally want
 any client that can reach Luma to request random media from any library.
 Disabling the setting takes effect immediately. This setting is global, not
 specific to the generated link.
+
+### Browser playback compatibility
+
+New video indexing records the container, primary video and audio codecs,
+profile, pixel format, frame rate, bitrate and HDR transfer function when
+available. Existing ready videos are backfilled by at most one idle video
+worker, without regenerating thumbnails. The gallery uses only the persisted
+metadata and the browser's capability check; an amber caution icon indicates
+that the browser reports a format or codec as unsupported. Predictions are
+not guarantees, and unprobed videos remain unknown. Normal playback is still
+available. A failed backfill can be retried with a forced rescan.
 
 ### External player links
 

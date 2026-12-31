@@ -2100,6 +2100,8 @@ export interface components {
             groupKey?: string | null;
             groupLabel?: string | null;
             watchProgress?: components["schemas"]["WatchState"] | null;
+            videoPlayback?: components["schemas"]["VideoPlaybackMetadata"] | null;
+            videoProbePending?: boolean | null;
         };
         MetadataJobRequest: {
             mediaIds?: number[] | null;
@@ -2350,6 +2352,21 @@ export interface components {
             createdAt?: string;
             updatedAt?: string;
             operationId?: string | null;
+        };
+        VideoPlaybackMetadata: {
+            videoCodec: string | null;
+            videoProfile: string | null;
+            /** Format: int32 */
+            videoLevel: number | null;
+            pixelFormat: string | null;
+            videoCodecTag: string | null;
+            audioCodec: string | null;
+            audioProfile: string | null;
+            container: string | null;
+            frameRate: string | null;
+            /** Format: int64 */
+            bitrate: number | null;
+            colorTransfer: string | null;
         };
         WatchState: {
             /** Format: int64 */

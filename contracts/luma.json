@@ -6777,6 +6777,19 @@
               }
             ],
             "nullable": true
+          },
+          "videoPlayback": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VideoPlaybackMetadata"
+              }
+            ],
+            "nullable": true
+          },
+          "videoProbePending": {
+            "type": "boolean",
+            "nullable": true
           }
         }
       },
@@ -7537,6 +7550,70 @@
             "type": "string"
           },
           "operationId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "VideoPlaybackMetadata": {
+        "required": [
+          "videoCodec",
+          "videoProfile",
+          "videoLevel",
+          "pixelFormat",
+          "videoCodecTag",
+          "audioCodec",
+          "audioProfile",
+          "container",
+          "frameRate",
+          "bitrate",
+          "colorTransfer"
+        ],
+        "type": "object",
+        "properties": {
+          "videoCodec": {
+            "type": "string",
+            "nullable": true
+          },
+          "videoProfile": {
+            "type": "string",
+            "nullable": true
+          },
+          "videoLevel": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "pixelFormat": {
+            "type": "string",
+            "nullable": true
+          },
+          "videoCodecTag": {
+            "type": "string",
+            "nullable": true
+          },
+          "audioCodec": {
+            "type": "string",
+            "nullable": true
+          },
+          "audioProfile": {
+            "type": "string",
+            "nullable": true
+          },
+          "container": {
+            "type": "string",
+            "nullable": true
+          },
+          "frameRate": {
+            "type": "string",
+            "nullable": true
+          },
+          "bitrate": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "colorTransfer": {
             "type": "string",
             "nullable": true
           }
