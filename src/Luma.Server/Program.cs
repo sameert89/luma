@@ -1,4 +1,5 @@
 using Luma.Server.Features.Storage;
+using Luma.Server.Features.Auth;
 using Luma.Server.Features.Settings;
 using Luma.Server.Data;
 using Luma.Server.Features.Panels;
@@ -28,10 +29,13 @@ if (args.FirstOrDefault() == "--process-image")
 }
 
 var builder = WebApplication.CreateBuilder(args);
+var useProxyHeaders = ProxyHeaders.Configure(builder);
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddSingleton<Database>();
+builder.Services.AddSingleton<AdminAuth>();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<UiConfiguration>();
 builder.Services.AddSingleton<MutationAccess>();
 builder.Services.AddSingleton<FileWriteAvailability>();
@@ -87,10 +91,11 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 64 * 1024);
 var app = builder.Build();
+if (useProxyHeaders) app.UseForwardedHeaders();
+ProxyHeaders.Log(app);
 app.UseSlowRequestLog();
 app.UseExceptionHandler();
-// Opt-in for deployments that terminate TLS in Kestrel (see docs/DEPLOYMENT.md). Proxies that
-// terminate TLS themselves should set ASPNETCORE_FORWARDEDHEADERS_ENABLED=true instead.
+// Opt-in for deployments that terminate TLS in Kestrel (see README.md).
 if (app.Configuration.GetValue<bool>("Luma:Https:RedirectHttp")) app.UseHttpsRedirection();
 app.UseStatusCodePages(async context =>
 {
@@ -101,6 +106,8 @@ app.UseStatusCodePages(async context =>
 // Interactive writes take priority over background work and retry briefly on contention.
 var api = app.MapGroup("").AddEndpointFilter<ForegroundWriteFilter>();
 api.MapStatus();
+app.MapGet("/healthz", () => Results.NoContent()).ExcludeFromDescription();
+app.MapAdminAuth();
 api.MapUiConfiguration();
 api.MapIndexing();
 api.MapMedia();
@@ -114,6 +121,7 @@ Luma.Server.Features.Captions.CaptionEndpoints.MapCaptions(app);
 api.MapSearchSuggestions();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 app.UseRouting();
+app.Use(AuthEndpoints.AuthorizeAsync);
 app.Use(async (context, next) =>
 {
     if (context.GetEndpoint() is null &&
@@ -155,6 +163,7 @@ if (Environment.GetEnvironmentVariable("LUMA_EXPORT_OPENAPI") != "1")
         if (!string.Equals(mode, "wal", StringComparison.OrdinalIgnoreCase))
             app.Logger.LogWarning("SQLite is using journal mode {Mode} instead of WAL; keep /data on local storage (not a network share) to avoid lock contention", mode);
     }
+    await app.Services.GetRequiredService<AdminAuth>().InitializeAsync(app.Lifetime.ApplicationStopping);
     await app.Services.GetRequiredService<CursorSigner>().InitializeAsync(app.Lifetime.ApplicationStopping);
     await app.Services.GetRequiredService<IndexingSetup>().InitializeAsync(app.Lifetime.ApplicationStopping);
     await app.Services.GetRequiredService<MutationAccess>().InitializeAsync(app.Services.GetRequiredService<Database>(), app.Lifetime.ApplicationStopping);

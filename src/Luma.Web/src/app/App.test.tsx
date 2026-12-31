@@ -3,8 +3,28 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { App } from './App'
+import { AuthContext } from '../features/auth/Auth'
 import { setReelsSort } from '../features/browse/reelsSort'
 import packageJson from '../../package.json'
+
+function AuthenticatedApp() {
+  return (
+    <AuthContext.Provider
+      value={{
+        profile: { authenticated: true, setupRequired: false, username: 'admin', anonymousRandom: false },
+        refresh: async () => {},
+        logout: async () => {},
+      }}
+    >
+      <App />
+    </AuthContext.Provider>
+  )
+}
+async function openSettings() {
+  await userEvent.click(await screen.findByRole('button', { name: 'User profile' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Settings' }))
+  await screen.findByRole('heading', { name: 'General' })
+}
 
 // Clears the app's stored state but keeps What's new past its once-per-release popup,
 // which otherwise opens over every test.
@@ -18,7 +38,7 @@ function renderApp(url = '/') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   return render(
     <QueryClientProvider client={client}>
-      <App />
+      <AuthenticatedApp />
     </QueryClientProvider>,
   )
 }
@@ -159,7 +179,7 @@ describe('browsing shell', () => {
     const mount = () =>
       render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-          <App />
+          <AuthenticatedApp />
         </QueryClientProvider>,
       )
 
@@ -206,7 +226,7 @@ describe('browsing shell', () => {
     window.history.replaceState(null, '', '/?sort=shuffle')
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-        <App />
+        <AuthenticatedApp />
       </QueryClientProvider>,
     )
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('seed')).toMatch(/^[0-9a-f]{32}$/))
@@ -219,7 +239,7 @@ describe('browsing shell', () => {
     browsingApi()
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-        <App />
+        <AuthenticatedApp />
       </QueryClientProvider>,
     )
     await screen.findByRole('heading', { name: 'Trips' })
@@ -317,7 +337,7 @@ describe('browsing shell', () => {
     )
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-        <App />
+        <AuthenticatedApp />
       </QueryClientProvider>,
     )
     await userEvent.click(await screen.findByRole('button', { name: `Folder actions for ${name}` }))
@@ -359,7 +379,7 @@ describe('browsing shell', () => {
     browsingApi()
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-        <App />
+        <AuthenticatedApp />
       </QueryClientProvider>,
     )
     const input = screen.getByRole('combobox', { name: 'Search media' })
@@ -478,7 +498,7 @@ describe('browsing shell', () => {
     vi.stubGlobal('fetch', fetch)
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-        <App />
+        <AuthenticatedApp />
       </QueryClientProvider>,
     )
     expect(screen.queryByRole('button', { name: 'Import folder metadata' })).not.toBeInTheDocument()
@@ -572,7 +592,7 @@ describe('browsing shell', () => {
     )
     vi.stubGlobal('fetch', fetch)
     renderApp()
-    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0])
+    await openSettings()
     const setting = await screen.findByRole('combobox', { name: 'Automatic tag import for Photos' })
     expect(setting).toHaveValue('embedded')
     await userEvent.selectOptions(setting, 'xmp')
@@ -724,7 +744,7 @@ describe('browsing shell', () => {
 
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-        <App />
+        <AuthenticatedApp />
       </QueryClientProvider>,
     )
     await switchApp('Flick')
@@ -798,7 +818,7 @@ describe('browsing shell', () => {
     try {
       render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-          <App />
+          <AuthenticatedApp />
         </QueryClientProvider>,
       )
       const openChild = await screen.findByRole('button', { name: 'Open Beach' })
@@ -878,7 +898,7 @@ describe('browsing shell', () => {
     try {
       render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-          <App />
+          <AuthenticatedApp />
         </QueryClientProvider>,
       )
       const folderActions = await screen.findByRole('button', { name: 'Folder actions for Trips' })
@@ -951,7 +971,7 @@ describe('browsing shell', () => {
     vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-        <App />
+        <AuthenticatedApp />
       </QueryClientProvider>,
     )
 
@@ -1051,7 +1071,7 @@ describe('browsing shell', () => {
     try {
       render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-          <App />
+          <AuthenticatedApp />
         </QueryClientProvider>,
       )
       await userEvent.click(await screen.findByRole('button', { name: 'Folder actions for Trips' }))
@@ -1184,7 +1204,7 @@ it('restores the open file and query from a refreshed URL and clears only the fi
   )
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-      <App />
+      <AuthenticatedApp />
     </QueryClientProvider>,
   )
   expect(await screen.findByRole('dialog', { name: 'selected.jpg' })).toBeVisible()
@@ -1199,7 +1219,7 @@ it('restores the open file and query from a refreshed URL and clears only the fi
 it('organizes settings under consistent headings without an installation panel', async () => {
   emptyApi()
   renderApp()
-  await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0])
+  await openSettings()
   for (const name of [
     'Updates',
     'Theme & appearance',
@@ -1254,7 +1274,7 @@ describe('help', () => {
     renderApp()
     await screen.findByRole('button', { name: 'Open Photos' })
     const navigation = navigationSize()
-    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0])
+    await openSettings()
     const entry = screen.getByRole('link', { name: 'Open the Help guide' })
     await userEvent.click(entry)
     expect(screen.getByRole('heading', { name: 'Help', level: 1 })).toBeVisible()
@@ -1271,10 +1291,10 @@ describe('help', () => {
     const fetch = libraryApi()
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-        <App />
+        <AuthenticatedApp />
       </QueryClientProvider>,
     )
-    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0])
+    await openSettings()
     expect(screen.queryByText('Viewer shortcuts')).not.toBeInTheDocument()
     const link = screen.getByRole('link', { name: 'Open the Help guide' })
     expect(link.getAttribute('href')).toContain('view=help')
@@ -1302,7 +1322,7 @@ describe('help', () => {
     const fetch = libraryApi()
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-        <App />
+        <AuthenticatedApp />
       </QueryClientProvider>,
     )
     expect(screen.getByRole('heading', { name: 'Help', level: 1 })).toBeVisible()
@@ -1371,7 +1391,7 @@ describe('folder actions', () => {
     resetStorage()
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-        <App />
+        <AuthenticatedApp />
       </QueryClientProvider>,
     )
   }
@@ -1452,7 +1472,7 @@ describe('folder actions', () => {
       cleanup()
       render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-          <App />
+          <AuthenticatedApp />
         </QueryClientProvider>,
       )
       await screen.findByRole('button', { name: 'Folder actions for Trips' })
@@ -1515,7 +1535,7 @@ it('remembers filter-row visibility separately for Reels', async () => {
   try {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-        <App />
+        <AuthenticatedApp />
       </QueryClientProvider>,
     )
     expect(await screen.findByRole('navigation', { name: 'Active filters' })).toBeVisible()
@@ -1654,11 +1674,11 @@ it('opens Reels in the order chosen in Settings, and gives the library its own o
   resetStorage()
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-      <App />
+      <AuthenticatedApp />
     </QueryClientProvider>,
   )
   try {
-    await userEvent.click((await screen.findAllByRole('button', { name: 'Settings' }))[0])
+    await openSettings()
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Default order' }), 'shuffle')
     // Direction means nothing for a shuffle.
     expect(screen.getByRole('combobox', { name: 'Default direction' })).toBeDisabled()
@@ -1677,7 +1697,7 @@ it('opens Reels in the order chosen in Settings, and gives the library its own o
     expect(library.get('seed')).toBeNull()
 
     // Keeping the library's order leaves Reels in it, as before the setting existed.
-    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0])
+    await openSettings()
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Default order' }), 'library')
     await switchApp('Flick')
     expect(new URLSearchParams(window.location.search).get('sort')).toBe('shuffle')
@@ -1692,7 +1712,7 @@ it('points the page at the manifest built for the chosen theme, and tints browse
     '<meta name="theme-color" content="#111319" /><link rel="manifest" href="/manifest.webmanifest" />'
   emptyApi()
   renderApp()
-  await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0])
+  await openSettings()
   await userEvent.click(await screen.findByRole('button', { name: 'Nord' }))
 
   // An installed app reads the manifest, a browser tab reads the meta colour: both follow.
@@ -1717,7 +1737,7 @@ it('keeps Panels queries and deep links separate from Gallery', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   render(
     <QueryClientProvider client={client}>
-      <App />
+      <AuthenticatedApp />
     </QueryClientProvider>,
   )
   await screen.findByRole('button', { name: 'Switch application, Panels' })
@@ -1729,7 +1749,7 @@ it('keeps Panels queries and deep links separate from Gallery', async () => {
 it('returns to Flick and its query after opening its Settings section', async () => {
   emptyApi()
   renderApp('/flick?q=clips')
-  await userEvent.click((await screen.findAllByRole('button', { name: 'Settings' }))[0])
+  await openSettings()
   expect(await screen.findByRole('heading', { name: 'Flick', level: 2 })).toBeVisible()
   expect(new URLSearchParams(location.search).get('from')).toBe('flick')
   await userEvent.click(screen.getByRole('button', { name: 'Back to Flick' }))
@@ -1743,7 +1763,7 @@ it('places Gallery background jobs in the header action group', async () => {
   renderApp('/')
   const jobs = (await screen.findAllByRole('button', { name: /^Background jobs/ }))[0]
   expect(jobs.closest('header')).not.toBeNull()
-  expect(jobs.parentElement).toBe(screen.getByRole('button', { name: 'Settings' }).parentElement)
+  expect(jobs.parentElement).toBe(screen.getByRole('button', { name: 'User profile' }).parentElement)
 })
 
 it('closing after viewer navigation reveals the current item instead of restoring the opening position', async () => {
@@ -1835,4 +1855,18 @@ it.each(['/?q=photo', '/?tag=Vacation'])('keeps file management available in fil
   renderApp(url)
   await userEvent.click(await screen.findByRole('button', { name: 'File management' }))
   expect(await screen.findByRole('group', { name: 'File actions' })).toBeVisible()
+})
+
+it('keeps the current gallery folder scope when returning from Storage', async () => {
+  browsingApi()
+  renderApp('/gallery?libraryId=1&folderId=2')
+  const storage = await screen.findAllByRole('button', { name: 'Storage' })
+  await userEvent.click(storage[0])
+  await waitFor(() => expect(window.location.pathname).toBe('/gallery/storage'))
+  await userEvent.click((await screen.findAllByRole('button', { name: 'Library' }))[0])
+  await waitFor(() => {
+    expect(window.location.pathname).toBe('/gallery')
+    expect(new URLSearchParams(window.location.search).get('libraryId')).toBe('1')
+    expect(new URLSearchParams(window.location.search).get('folderId')).toBe('2')
+  })
 })

@@ -8,11 +8,11 @@ import type { operations } from '../../lib/api/generated'
 
 type Accepted = operations['IndexFolder']['responses'][202]['content']['application/json']
 
-export function useFolderIndexing(folderId?: number) {
+export function useFolderIndexing(folderId?: number, ready = true) {
   const client = useQueryClient()
   const start = useQuery({
     queryKey: ['folder-indexing', folderId],
-    enabled: !!folderId,
+    enabled: !!folderId && ready,
     gcTime: 0,
     queryFn: async ({ signal }) => {
       const result = (await request<Accepted | undefined>(`/api/folders/${folderId}/index`, signal, 'POST')) ?? null

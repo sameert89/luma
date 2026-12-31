@@ -97,7 +97,7 @@ public sealed class LibrarySetupTests
     }
 
     // Without hosted workers, queued scans and imports stay queued for the assertions to inspect.
-    private static WebApplicationFactory<Program> Idle(PipelineFixture f) => new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing")
+    private static WebApplicationFactory<Program> Idle(PipelineFixture f) => new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing").UseSetting("Luma:Auth:TestBypass", "true")
         .UseSetting("Luma:DatabasePath", f.Database.Path).UseSetting("Luma:Indexing:CachePath", f.Options.CachePath)
         .UseSetting("Luma:Indexing:Libraries:0:Id", "1").UseSetting("Luma:Indexing:Libraries:0:Name", "Test").UseSetting("Luma:Indexing:Libraries:0:Path", f.Root.Path)
         .ConfigureServices(services =>

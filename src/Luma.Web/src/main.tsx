@@ -2,28 +2,19 @@ import './lib/i18n'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { configureUiDefaults } from './app/uiDefaults'
-import type { components } from './lib/api/generated'
+import { AuthGate } from './features/auth/Auth'
 import '@fontsource-variable/inter/wght.css'
 import './app/styles.css'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } } })
 async function start() {
-  try {
-    const response = await fetch('/api/ui-configuration', { signal: AbortSignal.timeout(5000) })
-    if (response.ok) {
-      const config = (await response.json()) as components['schemas']['UiConfigurationResponse']
-      configureUiDefaults(config.defaults)
-      queryClient.setQueryData(['ui-configuration'], config)
-    }
-  } catch {
-    /* Default appearance remains usable while the API reconnects. */
-  }
   const { App } = await import('./app/App')
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <QueryClientProvider client={queryClient}>
-        <App />
+        <AuthGate>
+          <App />
+        </AuthGate>
       </QueryClientProvider>
     </React.StrictMode>,
   )

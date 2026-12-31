@@ -138,7 +138,7 @@ it('reveals phone search only on request, keeps actions together, and hides it o
   expect(screen.queryByRole('textbox', { name: 'Search media' })).toBeNull()
   const opener = screen.getByRole('button', { name: 'Open search' })
   expect(opener.parentElement).toBe(screen.getByRole('button', { name: 'Filters' }).parentElement)
-  expect(opener.parentElement).toBe(screen.getByRole('button', { name: 'Settings' }).parentElement)
+  expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull()
   await userEvent.click(opener)
   expect(screen.getByRole('textbox', { name: 'Search media' })).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull()

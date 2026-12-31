@@ -3,7 +3,9 @@
     "backgroundJobs": "Background jobs",
     "uploadsFileOperationsIndexingAndMetadataJobsRescanA": "Here’s what Luma is working on.",
     "backgroundJobsNeedsAttention": "Background jobs, needs attention",
-    "backgroundJobsRunning": "Background jobs, running"
+    "backgroundJobsRunning": "Background jobs, running",
+    "backgroundJobsSubmitting": "Background jobs, submitting",
+    "backgroundJobsUnavailable": "Background jobs, status unavailable"
   },
   "connectionStatus": {
     "connection": "Connection",

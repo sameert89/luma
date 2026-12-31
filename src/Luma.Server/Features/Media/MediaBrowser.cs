@@ -80,20 +80,25 @@ public sealed class MediaBrowser(Database database, CursorSigner cursors)
         using var interrupt = ct.Register(() => SQLitePCL.raw.sqlite3_interrupt(db.Handle));
         using var tx = db.BeginTransaction(deferred: true);
         var emptyFolder = false;
+        var source = "Media m";
         if (query.FolderId is { } folder)
         {
-            // An empty root is the worst case for a plan that walks the library's sort
-            // index looking for a page of direct files. Prove absence in the folder
-            // index during validation, independently of the planner's statistics.
+            // A small direct folder must not walk a library-wide sort index to fill a page.
+            // Count only a bounded prefix using the folder index; large folders retain the
+            // planner's choice for sorts without a matching folder index.
+            const int smallFolderLimit = 1024;
             var scope = await db.QuerySingleOrDefaultAsync<FolderScope>(new CommandDefinition("""
-                SELECT LibraryId, CASE WHEN @recursive OR @availability='all' THEN 0 ELSE
-                    NOT EXISTS(SELECT 1 FROM Media INDEXED BY IX_Media_FolderModified
-                               WHERE FolderId=@folder AND Availability=@availability)
-                END EmptyFolder FROM Folders WHERE Id=@folder
-                """, new { folder, recursive = query.Recursive, availability = query.Availability }, tx, cancellationToken: ct));
+                SELECT LibraryId, CASE WHEN @recursive OR @availability='all' THEN -1 ELSE
+                    (SELECT COUNT(*) FROM (SELECT 1 FROM Media INDEXED BY IX_Media_FolderModified
+                        WHERE FolderId=@folder AND Availability=@availability
+                        LIMIT @probeLimit))
+                END DirectCount FROM Folders WHERE Id=@folder
+                """, new { folder, recursive = query.Recursive, availability = query.Availability, probeLimit = smallFolderLimit + 1 }, tx, cancellationToken: ct));
             if (scope is null) throw ApiRequestException.Missing();
             if (query.LibraryId is { } root && scope.LibraryId != root) throw ApiRequestException.Invalid("The folder belongs to another library.");
-            emptyFolder = scope.EmptyFolder;
+            emptyFolder = scope.DirectCount == 0;
+            if (query.Recursive != true)
+                source = DirectFolderSource(query, scope.DirectCount, smallFolderLimit);
         }
         var fingerprint = query.Fingerprint();
         var position = query.Cursor is null ? null : cursors.Decode(query.Cursor, fingerprint);
@@ -119,7 +124,7 @@ public sealed class MediaBrowser(Database database, CursorSigner cursors)
                     var (groupPredicate, groupParameters) = query.Predicate();
                     var seeking = group is not null;
                     if (seeking) groupParameters.Add("group", group);
-                    group = await db.QuerySingleOrDefaultAsync<long?>(new CommandDefinition(ordering.NextGroup(groupPredicate, seeking, backward), groupParameters, tx, cancellationToken: ct));
+                    group = await db.QuerySingleOrDefaultAsync<long?>(new CommandDefinition(ordering.NextGroup(groupPredicate, seeking, backward, source), groupParameters, tx, cancellationToken: ct));
                     if (group is null) break;
                     segment = backward ? 1 : 0;
                 }
@@ -136,7 +141,7 @@ public sealed class MediaBrowser(Database database, CursorSigner cursors)
                         parameters.Add("id", position.Id);
                         basePredicate += $" AND (m.RandomKey,m.Id) {(backward ? "<" : ">")} (@key,@id)";
                     }
-                    rows.AddRange(Stamped(await db.QueryAsync<MediaRow>(new CommandDefinition($"SELECT m.* FROM Media m WHERE {basePredicate} ORDER BY m.RandomKey {direction},m.Id {direction} LIMIT @limit", parameters, tx, cancellationToken: ct)), grouped ? group : null));
+                    rows.AddRange(Stamped(await db.QueryAsync<MediaRow>(new CommandDefinition($"SELECT m.* FROM {source} WHERE {basePredicate} ORDER BY m.RandomKey {direction},m.Id {direction} LIMIT @limit", parameters, tx, cancellationToken: ct)), grouped ? group : null));
                 }
                 if (!grouped) break;
                 firstGroup = false;
@@ -154,7 +159,7 @@ public sealed class MediaBrowser(Database database, CursorSigner cursors)
                     var (groupPredicate, groupParameters) = query.Predicate();
                     var seeking = group is not null;
                     if (seeking) groupParameters.Add("group", group);
-                    group = await db.QuerySingleOrDefaultAsync<long?>(new CommandDefinition(ordering.NextGroup(groupPredicate, seeking, backward), groupParameters, tx, cancellationToken: ct));
+                    group = await db.QuerySingleOrDefaultAsync<long?>(new CommandDefinition(ordering.NextGroup(groupPredicate, seeking, backward, source), groupParameters, tx, cancellationToken: ct));
                     if (group is null) break;
                 }
                 var (withinPredicate, parameters) = query.Predicate();
@@ -163,7 +168,7 @@ public sealed class MediaBrowser(Database database, CursorSigner cursors)
                 parameters.Add("limit", query.Limit.Value + 1 - rows.Count);
                 if (query.Sort == "type")
                 {
-                    rows.AddRange(Stamped(await TypeRowsAsync(db, tx, query, withinPredicate, parameters, firstGroup ? position : null, backward, query.Limit.Value + 1 - rows.Count, ct), group));
+                    rows.AddRange(Stamped(await TypeRowsAsync(db, tx, query, source, withinPredicate, parameters, firstGroup ? position : null, backward, query.Limit.Value + 1 - rows.Count, ct), group));
                     firstGroup = false;
                     continue;
                 }
@@ -175,21 +180,21 @@ public sealed class MediaBrowser(Database database, CursorSigner cursors)
                     withinPredicate += $" AND ({ordering.KeyExpression},m.Id) {(ascending ? ">" : "<")} (@key,@id)";
                 }
                 var direction = ascending ? "ASC" : "DESC";
-                rows.AddRange(Stamped(await db.QueryAsync<MediaRow>(new CommandDefinition($"SELECT m.* FROM Media m WHERE {withinPredicate} ORDER BY {ordering.KeyExpression} {direction},m.Id {direction} LIMIT @limit", parameters, tx, cancellationToken: ct)), group));
+                rows.AddRange(Stamped(await db.QueryAsync<MediaRow>(new CommandDefinition($"SELECT m.* FROM {source} WHERE {withinPredicate} ORDER BY {ordering.KeyExpression} {direction},m.Id {direction} LIMIT @limit", parameters, tx, cancellationToken: ct)), group));
                 firstGroup = false;
             }
         }
         else if (query.Sort == "type")
         {
             var (typePredicate, parameters) = query.Predicate();
-            rows = await TypeRowsAsync(db, tx, query, typePredicate, parameters, position, backward, query.Limit.Value + 1, ct);
+            rows = await TypeRowsAsync(db, tx, query, source, typePredicate, parameters, position, backward, query.Limit.Value + 1, ct);
         }
         else
         {
             // Only plain sorts page by a cursor seek; the branches above build their own predicates.
             if (position is not null) predicate += " AND " + ordering.Seek(position, p, backward);
             p.Add("limit", query.Limit!.Value + 1);
-            rows = (await db.QueryAsync<MediaRow>(new CommandDefinition($"SELECT m.* FROM Media m WHERE {predicate} ORDER BY {ordering.Order(backward)} LIMIT @limit", p, tx, cancellationToken: ct))).ToList();
+            rows = (await db.QueryAsync<MediaRow>(new CommandDefinition($"SELECT m.* FROM {source} WHERE {predicate} ORDER BY {ordering.Order(backward)} LIMIT @limit", p, tx, cancellationToken: ct))).ToList();
         }
         var more = rows.Count > query.Limit;
         if (more) rows.RemoveAt(rows.Count - 1);
@@ -217,7 +222,7 @@ public sealed class MediaBrowser(Database database, CursorSigner cursors)
 
     // Seek IDs within each of the two types. SQLite's text tuple range otherwise
     // revisits preceding tied type keys on deep pages instead of seeking the ID.
-    private static async Task<List<MediaRow>> TypeRowsAsync(SqliteConnection db, SqliteTransaction tx, MediaQuery query,
+    private static async Task<List<MediaRow>> TypeRowsAsync(SqliteConnection db, SqliteTransaction tx, MediaQuery query, string source,
         string predicate, DynamicParameters parameters, CursorPosition? position, bool backward, int limit, CancellationToken ct)
     {
         var ascending = (query.Order == "asc") != backward;
@@ -236,7 +241,7 @@ public sealed class MediaBrowser(Database database, CursorSigner cursors)
                 parameters.Add("typeId", position.Id);
                 within += $" AND m.Id {(ascending ? ">" : "<")} @typeId";
             }
-            rows.AddRange(await db.QueryAsync<MediaRow>(new CommandDefinition($"SELECT m.* FROM Media m WHERE {within} ORDER BY m.Id {(ascending ? "ASC" : "DESC")} LIMIT @limit", parameters, tx, cancellationToken: ct)));
+            rows.AddRange(await db.QueryAsync<MediaRow>(new CommandDefinition($"SELECT m.* FROM {source} WHERE {within} ORDER BY m.Id {(ascending ? "ASC" : "DESC")} LIMIT @limit", parameters, tx, cancellationToken: ct)));
         }
         return rows;
     }
@@ -305,7 +310,15 @@ public sealed class MediaBrowser(Database database, CursorSigner cursors)
     {
         foreach (var row in rows) { row.GroupValue = group; yield return row; }
     }
-    private sealed class FolderScope { public long LibraryId { get; set; } public bool EmptyFolder { get; set; } }
+    internal static string DirectFolderSource(MediaQuery query, long count, int threshold) =>
+        query.Sort switch
+        {
+            "modified" when query.GroupBy == "none" && query.Availability != "all" => "Media m INDEXED BY IX_Media_FolderModified",
+            "shuffle" when query.GroupBy == "none" && query.Availability != "all" => "Media m INDEXED BY IX_Media_FolderRandom",
+            _ when count >= 0 && count <= threshold => "Media m INDEXED BY IX_Media_FolderModified",
+            _ => "Media m"
+        };
+    private sealed class FolderScope { public long LibraryId { get; set; } public long DirectCount { get; set; } }
     private sealed record GroupName(long Id, string Name);
     private sealed class TagRow { public long MediaId { get; set; } public long Id { get; set; } public string Name { get; set; } = ""; }
     private sealed class CacheRow { public long MediaId { get; set; } public string Variant { get; set; } = ""; public string State { get; set; } = ""; public int Width { get; set; } public int Height { get; set; } }

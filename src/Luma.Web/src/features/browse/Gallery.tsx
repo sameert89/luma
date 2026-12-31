@@ -18,6 +18,7 @@ import {
   type MediaPage,
   type Neighbors,
 } from './api'
+import { bytes } from '../storage/chart'
 import { useFolderIndexing } from './useFolderIndexing'
 import { usePreviewPriority } from './usePreviewPriority'
 import { pullThreshold, usePullToRefresh } from './usePullToRefresh'
@@ -26,6 +27,7 @@ const cellKey = (item: Media) => `${item.groupKey ?? ''}:${item.id}`
 
 export function Gallery({
   filters,
+  detailsView = false,
   selected,
   selecting,
   onSelect,
@@ -42,6 +44,7 @@ export function Gallery({
   onPullRefresh,
 }: {
   filters: Filters
+  detailsView?: boolean
   selected: Set<number>
   selecting: boolean
   onSelect: (id: number) => void
@@ -59,7 +62,6 @@ export function Gallery({
 }) {
   const client = useQueryClient()
   const pull = usePullToRefresh(scrollerRef, onPullRefresh)
-  const indexing = useFolderIndexing(filters.folderId)
   const query = useInfiniteQuery({
     queryKey: ['media', filters],
     queryFn: ({ pageParam, signal }) => mediaPage(filters, pageParam, signal),
@@ -74,13 +76,15 @@ export function Gallery({
     refetchInterval: state =>
       revealMediaId
         ? false
-        : indexing.waiting ||
-            state.state.data?.pages.some(page =>
+        : state.state.data?.pages.some(page =>
               page.items.some(item => !['ready', 'failed'].includes(item.thumbnail.status)),
             )
           ? 3000
           : false,
   })
+  // Load the indexed page before asking the server to probe/refresh the source folder.
+  // A resumed PWA must not compete with its own background indexing request.
+  const indexing = useFolderIndexing(filters.folderId, query.isFetched)
   // Tag grouping lists an item under each of its tags, so a cell is identified by its group and item,
   // not by the item alone: pages that overlap still collapse, repeats under other headers stay.
   const items = [
@@ -99,9 +103,9 @@ export function Gallery({
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  const columns = Math.max(2, Math.min(8, Math.floor(width / 180)))
+  const columns = detailsView ? 1 : Math.max(2, Math.min(8, Math.floor(width / 180)))
   // Gap/padding correspond to shared Tailwind gap-3 and the card caption, not per-feature style tokens.
-  const rowHeight = (width - (columns - 1) * 12) / columns + 44
+  const rowHeight = detailsView ? 96 : (width - (columns - 1) * 12) / columns + 44
   const gridRows: { items: Media[]; header?: string | null; offset: number }[] = []
   for (const item of items) {
     const last = gridRows.at(-1)
@@ -133,6 +137,17 @@ export function Gallery({
   useLayoutEffect(() => {
     virtual.measure()
   }, [columns, rowHeight, layoutKey, virtual])
+  const lastLayout = useRef<{ details: boolean; rows: typeof gridRows; height: number } | null>(null)
+  useLayoutEffect(() => {
+    const previous = lastLayout.current
+    const top = scrollerRef.current?.scrollTop ?? 0
+    if (previous && previous.details !== detailsView && scrollerRef.current) {
+      const item = [...previous.rows].reverse().find(row => row.offset <= top - previous.height)?.items[0]
+      const next = item && gridRows.find(row => row.items.some(candidate => cellKey(candidate) === cellKey(item)))
+      if (next) scrollerRef.current.scrollTop = leadingHeight + next.offset
+    }
+    lastLayout.current = { details: detailsView, rows: gridRows, height: leadingHeight }
+  })
   const anchor = useRef<{ key: string; offset: number; data: typeof query.data } | null>(null)
   const loading = useRef(false)
   const load = useCallback(
@@ -161,7 +176,7 @@ export function Gallery({
   const visible = virtual.getVirtualItems()
   const last = visible.at(-1)?.index ?? -1
   // Keep priority bounded to the rendered viewport and overscan, rather than all loaded pages.
-  usePreviewPriority(visible.flatMap(row => gridRows[row.index].items))
+  usePreviewPriority(visible.flatMap(row => gridRows[row.index]?.items ?? []))
   useEffect(() => {
     if (!revealMediaId && items.length && last >= rows - 3 && query.hasNextPage && !query.isFetching) void load(false)
   }, [last, rows, query.hasNextPage, query.isFetching, items.length, load, revealMediaId])
@@ -289,7 +304,19 @@ export function Gallery({
         </div>
       )}
       <div ref={gridRef} className="w-full">
-        <div ref={leadingRef}>{leadingContent}</div>
+        <div ref={leadingRef}>
+          {leadingContent}
+          {detailsView && items.length > 0 && (
+            <div className="hidden items-center gap-3 border-b border-line px-3 py-2 text-xs font-semibold text-muted lg:flex">
+              <span className="w-12 shrink-0" />
+              <span className="min-w-0 flex-1">{t('browse:mediaInformation.name')}</span>
+              <span className="w-20 shrink-0">{t('browse:gallery.fileType')}</span>
+              <span className="w-24 shrink-0">{t('browse:mediaInformation.fileSize')}</span>
+              <span className="w-36 shrink-0">{t('browse:mediaInformation.modified')}</span>
+              <span className="w-10 shrink-0" />
+            </div>
+          )}
+        </div>
         {folderIndexing && (
           <p role="status" className="flex items-center gap-2 pb-3 text-sm text-muted">
             <LoaderCircle className="size-4 motion-safe:animate-spin" />
@@ -353,110 +380,178 @@ export function Gallery({
           data-testid="gallery-grid"
           data-retained-items={items.length}
         >
-          {visible.map(row => (
-            <div
-              key={row.index}
-              className="absolute left-0 top-0 w-full pb-3"
-              style={{ height: row.size, transform: `translateY(${row.start - leadingHeight}px)` }}
-            >
-              {gridRows[row.index].header && (
-                <h2 className="flex h-9 items-center text-sm font-semibold">
-                  {filters.groupBy === 'tag' ? (
-                    <span
-                      className="tag-tone rounded-full border px-3 py-1"
-                      style={tagTone(gridRows[row.index].header!)}
-                    >
-                      {gridRows[row.index].header}
-                    </span>
-                  ) : (
-                    gridRows[row.index].header
+          {visible
+            .filter(row => gridRows[row.index])
+            .map(row => (
+              <div
+                key={row.index}
+                className="absolute left-0 top-0 w-full pb-3"
+                style={{ height: row.size, transform: `translateY(${row.start - leadingHeight}px)` }}
+              >
+                {gridRows[row.index].header && (
+                  <h2 className="flex h-9 items-center text-sm font-semibold">
+                    {filters.groupBy === 'tag' ? (
+                      <span
+                        className="tag-tone rounded-full border px-3 py-1"
+                        style={tagTone(gridRows[row.index].header!)}
+                      >
+                        {gridRows[row.index].header}
+                      </span>
+                    ) : (
+                      gridRows[row.index].header
+                    )}
+                  </h2>
+                )}
+                <div
+                  className="grid w-full gap-3"
+                  style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+                >
+                  {gridRows[row.index].items.map(item =>
+                    detailsView ? (
+                      <article
+                        key={cellKey(item)}
+                        data-testid="media-cell"
+                        className={`relative flex h-21 min-w-0 items-center rounded-md border bg-surface ${selected.has(item.id) || item.id === locatedId ? 'border-accent' : 'border-line'}`}
+                      >
+                        {item.id === locatedId && (
+                          <span
+                            aria-hidden="true"
+                            data-testid="located-media"
+                            className="pointer-events-none absolute inset-0 z-20 rounded-md border-4 border-accent ring-2 ring-inset ring-canvas"
+                          />
+                        )}
+                        <button
+                          data-media-id={item.id}
+                          aria-label={t(selecting ? 'browse:gallery.select' : 'browse:gallery.open', {
+                            value1: item.fileName,
+                          })}
+                          aria-pressed={selecting ? selected.has(item.id) : undefined}
+                          onClick={() => (selecting ? onSelect(item.id) : onOpen(item))}
+                          className="flex h-full min-w-0 flex-1 items-center gap-3 px-3 text-left"
+                        >
+                          <CachedImage
+                            url={item.thumbnail.url}
+                            status={item.thumbnail.status}
+                            alt=""
+                            className="size-12 shrink-0 rounded object-cover bg-canvas"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span title={item.fileName} className="line-clamp-3 break-all text-sm font-medium">
+                              {item.fileName}
+                            </span>
+                            <span className="block truncate text-xs text-muted lg:hidden">
+                              {item.extension.toUpperCase()} · {bytes(item.sizeBytes)} ·{' '}
+                              {new Date(item.modifiedAt).toLocaleDateString()}
+                            </span>
+                          </span>
+                          <span className="hidden w-20 shrink-0 truncate text-sm text-muted lg:block">
+                            {item.extension.toUpperCase()}
+                          </span>
+                          <span className="hidden w-24 shrink-0 text-sm text-muted lg:block">
+                            {bytes(item.sizeBytes)}
+                          </span>
+                          <span className="hidden w-36 shrink-0 text-sm text-muted lg:block">
+                            {new Date(item.modifiedAt).toLocaleDateString()}
+                          </span>
+                        </button>
+                        <div className="flex w-10 shrink-0 justify-center">
+                          {selecting ? (
+                            <Checkbox
+                              aria-label={t('browse:gallery.select', { value1: item.fileName })}
+                              checked={selected.has(item.id)}
+                              onChange={() => onSelect(item.id)}
+                            />
+                          ) : (
+                            <MediaFileMenu item={item} />
+                          )}
+                        </div>
+                      </article>
+                    ) : (
+                      <article
+                        key={cellKey(item)}
+                        className={`relative min-w-0 overflow-hidden rounded-md border ${selected.has(item.id) ? 'border-accent' : 'border-transparent'}`}
+                        data-testid="media-cell"
+                      >
+                        {item.id === locatedId && (
+                          <span
+                            aria-hidden="true"
+                            data-testid="located-media"
+                            className="pointer-events-none absolute inset-0 z-20 rounded-md border-4 border-accent ring-2 ring-inset ring-canvas"
+                          />
+                        )}
+                        <button
+                          data-media-id={item.id}
+                          className="block w-full text-left focus-visible:after:absolute focus-visible:after:inset-0 focus-visible:after:z-10 focus-visible:after:rounded-md focus-visible:after:border-2 focus-visible:after:border-accent focus-visible:after:pointer-events-none"
+                          aria-label={t(selecting ? 'browse:gallery.select' : 'browse:gallery.open', {
+                            value1: item.fileName,
+                          })}
+                          aria-pressed={selecting ? selected.has(item.id) : undefined}
+                          onClick={() => (selecting ? onSelect(item.id) : onOpen(item))}
+                        >
+                          <CachedImage
+                            key={`${item.thumbnail.url}:${item.thumbnail.status}`}
+                            url={item.thumbnail.url}
+                            status={item.thumbnail.status}
+                            alt=""
+                            className="aspect-square w-full bg-surface object-cover"
+                          />
+                          <span className="block truncate px-1 py-2 text-xs text-muted">{item.fileName}</span>
+                        </button>
+                        {item.mediaType === 'video' &&
+                          item.watchProgress &&
+                          item.watchProgress.state !== 'unwatched' && (
+                            <span
+                              aria-label={
+                                item.watchProgress.state === 'completed'
+                                  ? t('browse:gallery.watched')
+                                  : t('browse:gallery.inProgress')
+                              }
+                              className="pointer-events-none absolute bottom-9 left-0 h-1 bg-accent"
+                              style={{
+                                width: `${item.watchProgress.state === 'completed' ? 100 : Math.min(100, (item.watchProgress.positionSeconds / item.watchProgress.durationSeconds) * 100)}%`,
+                              }}
+                            />
+                          )}
+                        {item.mediaType === 'video' && (
+                          <span className="pointer-events-none absolute bottom-10 right-2 flex items-center gap-1 rounded bg-canvas/90 px-2 py-1 text-xs">
+                            <Film className="size-3" aria-hidden="true" />
+                            {t('browse:gallery.video')}
+                          </span>
+                        )}
+                        {isGif(item) && (
+                          <span className="pointer-events-none absolute bottom-10 right-2 rounded bg-canvas/90 px-2 py-1 text-xs font-semibold">
+                            {t('browse:gallery.gIF')}
+                          </span>
+                        )}
+                        {item.preference === 'liked' && (
+                          <Heart
+                            className="pointer-events-none absolute right-12 top-2 size-4 fill-accent text-accent"
+                            aria-label={t('browse:gallery.liked')}
+                          />
+                        )}
+                        {!selecting && (
+                          <div className="absolute top-1 right-1">
+                            <MediaFileMenu item={item} />
+                          </div>
+                        )}
+                        {selecting && (
+                          <span className="absolute left-2 top-2 flex size-11 items-center justify-center rounded-lg bg-canvas/90">
+                            <Checkbox
+                              aria-label={t('browse:gallery.select', { value1: item.fileName })}
+                              checked={selected.has(item.id)}
+                              onChange={() => onSelect(item.id)}
+                            />
+                          </span>
+                        )}
+                        {selected.has(item.id) && !selecting && (
+                          <Check className="pointer-events-none absolute left-2 top-2 size-5 text-accent" />
+                        )}
+                      </article>
+                    ),
                   )}
-                </h2>
-              )}
-              <div className="grid w-full gap-3" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-                {gridRows[row.index].items.map(item => (
-                  <article
-                    key={cellKey(item)}
-                    className={`relative min-w-0 overflow-hidden rounded-md border ${selected.has(item.id) ? 'border-accent' : 'border-transparent'}`}
-                    data-testid="media-cell"
-                  >
-                    {item.id === locatedId && (
-                      <span
-                        aria-hidden="true"
-                        data-testid="located-media"
-                        className="pointer-events-none absolute inset-0 z-20 rounded-md border-4 border-accent ring-2 ring-inset ring-canvas"
-                      />
-                    )}
-                    <button
-                      data-media-id={item.id}
-                      className="block w-full text-left focus-visible:after:absolute focus-visible:after:inset-0 focus-visible:after:z-10 focus-visible:after:rounded-md focus-visible:after:border-2 focus-visible:after:border-accent focus-visible:after:pointer-events-none"
-                      aria-label={t(selecting ? 'browse:gallery.select' : 'browse:gallery.open', {
-                        value1: item.fileName,
-                      })}
-                      aria-pressed={selecting ? selected.has(item.id) : undefined}
-                      onClick={() => (selecting ? onSelect(item.id) : onOpen(item))}
-                    >
-                      <CachedImage
-                        key={`${item.thumbnail.url}:${item.thumbnail.status}`}
-                        url={item.thumbnail.url}
-                        status={item.thumbnail.status}
-                        alt=""
-                        className="aspect-square w-full bg-surface object-cover"
-                      />
-                      <span className="block truncate px-1 py-2 text-xs text-muted">{item.fileName}</span>
-                    </button>
-                    {item.mediaType === 'video' && item.watchProgress && item.watchProgress.state !== 'unwatched' && (
-                      <span
-                        aria-label={
-                          item.watchProgress.state === 'completed'
-                            ? t('browse:gallery.watched')
-                            : t('browse:gallery.inProgress')
-                        }
-                        className="pointer-events-none absolute bottom-9 left-0 h-1 bg-accent"
-                        style={{
-                          width: `${item.watchProgress.state === 'completed' ? 100 : Math.min(100, (item.watchProgress.positionSeconds / item.watchProgress.durationSeconds) * 100)}%`,
-                        }}
-                      />
-                    )}
-                    {item.mediaType === 'video' && (
-                      <span className="pointer-events-none absolute bottom-10 right-2 flex items-center gap-1 rounded bg-canvas/90 px-2 py-1 text-xs">
-                        <Film className="size-3" aria-hidden="true" />
-                        {t('browse:gallery.video')}
-                      </span>
-                    )}
-                    {isGif(item) && (
-                      <span className="pointer-events-none absolute bottom-10 right-2 rounded bg-canvas/90 px-2 py-1 text-xs font-semibold">
-                        {t('browse:gallery.gIF')}
-                      </span>
-                    )}
-                    {item.preference === 'liked' && (
-                      <Heart
-                        className="pointer-events-none absolute right-12 top-2 size-4 fill-accent text-accent"
-                        aria-label={t('browse:gallery.liked')}
-                      />
-                    )}
-                    {!selecting && (
-                      <div className="absolute top-1 right-1">
-                        <MediaFileMenu item={item} />
-                      </div>
-                    )}
-                    {selecting && (
-                      <span className="absolute left-2 top-2 flex size-11 items-center justify-center rounded-lg bg-canvas/90">
-                        <Checkbox
-                          aria-label={t('browse:gallery.select', { value1: item.fileName })}
-                          checked={selected.has(item.id)}
-                          onChange={() => onSelect(item.id)}
-                        />
-                      </span>
-                    )}
-                    {selected.has(item.id) && !selecting && (
-                      <Check className="pointer-events-none absolute left-2 top-2 size-5 text-accent" />
-                    )}
-                  </article>
-                ))}
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
         </div>
         {query.hasNextPage && (
           <div className="flex justify-center py-4">

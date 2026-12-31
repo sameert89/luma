@@ -33,6 +33,69 @@ public sealed class StorageTests
     }
 
     [Fact]
+    public async Task Duplicate_pages_use_indexed_hashes_and_preserve_order_without_originals()
+    {
+        await using var f = await PipelineFixture.CreateAsync();
+        for (var i = 0; i < 55; i++)
+        {
+            var content = new string((char)('a' + i % 26), 100 + i);
+            await File.WriteAllTextAsync(Path.Combine(f.Root.Path, $"a-{i}.jpg"), content);
+            await File.WriteAllTextAsync(Path.Combine(f.Root.Path, $"b-{i}.jpg"), content);
+        }
+        await f.ScanAsync();
+        long after = 0;
+        while (true)
+        {
+            var batch = await Duplicates.ScanAsync(f.Database, f.Options, 1, after, default);
+            if (!batch.More) break;
+            after = batch.Next;
+        }
+        Directory.Move(f.Root.Path, f.Root.Path + "-offline");
+        var first = await Duplicates.GroupsAsync(f.Database, 1, "all", null, null, default, 51);
+        Assert.Equal(51, first.Length);
+        var last = first[49];
+        var next = await Duplicates.GroupsAsync(f.Database, 1, "all", last.ExtraBytes, last.Hash, default, 51);
+        Assert.Equal(5, next.Length);
+        Assert.Equal(55, first.Take(50).Concat(next).Select(g => g.Hash).Distinct().Count());
+        Assert.Equal(Enumerable.Range(100, 55).Reverse().Select(x => (long)x),
+            first.Take(50).Concat(next).Select(g => g.ExtraBytes));
+        Assert.All(first.Concat(next), group => Assert.Equal(2, group.Copies.Length));
+        Assert.Equal(10, (await Duplicates.GroupsAsync(f.Database, 1, "all", null, null, default)).Length);
+    }
+
+    [Fact]
+    public async Task Duplicate_batch_keeps_one_copy_and_reports_completed_operations()
+    {
+        await using var f = await PipelineFixture.CreateAsync();
+        f.Root.Writable = true;
+        var operations = new Luma.Server.Features.Files.FileOperations(f.Database, f.Options);
+        var worker = new Luma.Server.Features.Files.FileOperationWorker(operations, f.Database,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Luma.Server.Features.Files.FileOperationWorker>.Instance);
+        foreach (var name in new[] { "a.jpg", "b.jpg", "c.jpg" })
+            await File.WriteAllTextAsync(Path.Combine(f.Root.Path, name), "identical");
+        await f.ScanAsync();
+        await Duplicates.ScanAsync(f.Database, f.Options, 1, 0, default);
+        var group = Assert.Single(await Duplicates.GroupsAsync(f.Database, 1, "all", null, null, default));
+        var keep = group.Copies[0];
+        var requests = group.Copies.Skip(1).Select(copy => new Cleanup(1, copy.Id, keep.Id, group.Hash, false)).ToArray();
+        await Assert.ThrowsAsync<Luma.Server.Http.ApiRequestException>(() =>
+            Duplicates.QueueBatchAsync([requests[0], new(1, keep.Id, requests[0].RemoveId, group.Hash, false)], f.Database, operations, default));
+        var queued = await Duplicates.QueueBatchAsync(requests, f.Database, operations, default);
+        Assert.Equal(2, queued.Length);
+        Assert.All(queued, result => { Assert.NotNull(result.OperationId); Assert.Null(result.Error); });
+        Assert.All(await Duplicates.CleanupStatusAsync(f.Database, 1, default), status => Assert.Equal("queued", status.State));
+        foreach (var _ in queued)
+        {
+            var row = await worker.ClaimAsync(default);
+            Assert.NotNull(row);
+            await worker.ExecuteOperationAsync(row, false, default);
+        }
+        Assert.All(await Duplicates.CleanupStatusAsync(f.Database, 1, default), status => Assert.Equal("completed", status.State));
+        Assert.Empty(await Duplicates.GroupsAsync(f.Database, 1, "all", null, null, default));
+        Assert.True(File.Exists(Path.Combine(f.Root.Path, keep.RelativePath)));
+    }
+
+    [Fact]
     public async Task Storage_counts_each_file_once_and_reconciles_others()
     {
         await using var f = await PipelineFixture.CreateAsync();

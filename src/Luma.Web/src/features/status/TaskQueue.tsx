@@ -7,9 +7,8 @@ import { useState, useSyncExternalStore } from 'react'
 import { QuietButton } from '../../components/ui/Controls'
 import { errorMessage, request, type IndexingStatus } from '../browse/api'
 import { FileRecoveryDialog } from '../files/FileRecoveryDialog'
-import type { components } from '../../lib/api/generated'
 
-type Task = components['schemas']['BackgroundTask']
+import { fetchBackgroundTasks, type Task } from './taskActivity'
 
 const kindLabels: Record<string, string> = {
   duplicates: t('app:storage.duplicates'),
@@ -102,7 +101,9 @@ export function TaskQueue() {
   const starting = useIsMutating({ predicate: mutation => mutation.options.mutationKey?.[0] === 'background-task' })
   const tasks = useQuery({
     queryKey: ['tasks'],
-    queryFn: ({ signal }) => request<Task[]>('/api/tasks', signal),
+    queryFn: ({ signal }) => fetchBackgroundTasks(signal),
+    retry: false,
+    refetchOnWindowFocus: 'always',
     refetchInterval: query => (starting || query.state.data?.some(isActive) ? 2000 : 10000),
   })
   const clear = useMutation({

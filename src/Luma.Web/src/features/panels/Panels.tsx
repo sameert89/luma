@@ -2,6 +2,7 @@ import { t } from '../../lib/i18n'
 import { ComicFolderCard } from './ComicFolderCard'
 import { ComicCard } from './ComicCard'
 import { BackgroundJobsButton } from '../status/BackgroundJobs'
+import { fetchBackgroundTasks } from '../status/taskActivity'
 import { SearchHeader } from '../../components/ui/SearchHeader'
 import type { components } from '../../lib/api/generated'
 import { ComicLocations } from './ComicLocations'
@@ -48,10 +49,12 @@ function initialParams() {
 export function Panels({
   logo,
   onSettings,
+  onAdministration,
   showJobs = true,
 }: {
   logo: ReactNode
   onSettings: () => void
+  onAdministration?: () => void
   showJobs?: boolean
 }) {
   const client = useQueryClient()
@@ -79,7 +82,9 @@ export function Panels({
   })
   const tasks = useQuery({
     queryKey: ['tasks'],
-    queryFn: ({ signal }) => request<components['schemas']['BackgroundTask'][]>('/api/tasks', signal),
+    queryFn: ({ signal }) => fetchBackgroundTasks(signal),
+    retry: false,
+    refetchOnWindowFocus: 'always',
     refetchInterval: 3000,
   })
   const discovery =
@@ -317,6 +322,7 @@ export function Panels({
         onHome={() => visit()}
         onFilters={() => setFiltersOpen(value => !value)}
         onSettings={onSettings}
+        onAdministration={onAdministration}
         actions={showJobs ? <BackgroundJobsButton compact /> : undefined}
         searchRequested={false}
         scope={params.toString()}

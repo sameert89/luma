@@ -12,12 +12,14 @@ public sealed record ScanBatch(long Next, int Checked, int Skipped, bool More);
 public sealed record DuplicateCopy(long Id, long FolderId, string RelativePath, long SizeBytes, long SourceRevision);
 public sealed record DuplicateGroup(string Hash, long ExtraBytes, long Count, DuplicateCopy[] Copies);
 public sealed record Cleanup(long LibraryId, long RemoveId, long KeepId, string Hash, bool Permanent);
+public sealed record CleanupResult(long RemoveId, string? OperationId, string? Error);
+public sealed record DuplicateCleanupStatus(string Id, string Source, string State);
 
 internal static class Duplicates
 {
     private static readonly SemaphoreSlim Reader = new(1);
     private const string Visible = "m.LibraryId=@libraryId AND m.Availability='present' AND m.FolderId NOT IN (" + HiddenFolders.Descendants + ")";
-    private const string Join = " FROM StorageHashes h JOIN Media m ON m.Id=h.MediaId AND m.SourceRevision=h.Revision WHERE " + Visible;
+    private const string Join = " FROM Media m CROSS JOIN StorageHashes h ON m.Id=h.MediaId AND m.SourceRevision=h.Revision WHERE " + Visible;
 
     // A request is a bounded unit of work. Disconnecting stops I/O and a later scan reuses completed rows.
     internal static async Task<ScanBatch> ScanAsync(Database database, IndexingOptions options, long libraryId, long after, CancellationToken ct)
@@ -61,28 +63,84 @@ internal static class Duplicates
         finally { Reader.Release(); }
     }
 
-    internal static async Task<DuplicateGroup[]> GroupsAsync(Database database, long libraryId, string kind, long? extra, string? hash, CancellationToken ct)
+    internal static async Task<DuplicateGroup[]> GroupsAsync(Database database, long libraryId, string kind, long? extra, string? hash, CancellationToken ct, int? limit = null)
     {
-        if (kind is not ("all" or "image" or "video")) throw ApiRequestException.Invalid();
+        if (kind is not ("all" or "image" or "video") || limit is < 1 or > 51 || extra.HasValue != (hash is not null))
+            throw ApiRequestException.Invalid();
         await using var db = await database.OpenAsync(ct);
+        using var interrupt = ct.Register(() => SQLitePCL.raw.sqlite3_interrupt(db.Handle));
+        ct.ThrowIfCancellationRequested();
         var filter = kind == "all" ? "" : " AND m.MediaType=@kind";
+        // Aggregate only narrow indexed hash rows. Materialize the bounded group page,
+        // not the entire set of media paths; seek copies by digest and primary key.
         var rows = await db.QueryAsync<(string Hash, long Extra, long Count, long Id, long Folder, string Path, long Size, long Revision)>(new CommandDefinition($"""
-            WITH candidates AS (
-                SELECT h.Xxh128,m.Id,m.FolderId,m.RelativePath,m.SizeBytes,m.SourceRevision {Join} {filter}
-            ), groupsPage AS (
-                SELECT Xxh128,SizeBytes,(COUNT(*)-1)*SizeBytes savings,COUNT(*) copies FROM candidates
-                GROUP BY Xxh128,SizeBytes HAVING COUNT(*)>1 AND (@extra IS NULL OR (savings,hex(Xxh128))<(@extra,@hash))
-                ORDER BY savings DESC,hex(Xxh128) DESC LIMIT 10
+            WITH matching AS MATERIALIZED (
+                SELECT Xxh128 FROM StorageHashes INDEXED BY IX_StorageHashes_GroupRevision
+                GROUP BY Xxh128 HAVING COUNT(*)>1
+            ), groupsPage AS MATERIALIZED (
+                SELECT h.Xxh128,m.SizeBytes,(COUNT(*)-1)*m.SizeBytes savings,COUNT(*) copies
+                FROM matching d
+                CROSS JOIN StorageHashes h INDEXED BY IX_StorageHashes_GroupRevision ON h.Xxh128=d.Xxh128
+                CROSS JOIN Media m ON m.Id=h.MediaId AND m.SourceRevision=h.Revision
+                WHERE {Visible} {filter}
+                GROUP BY h.Xxh128,m.SizeBytes
+                HAVING COUNT(*)>1 AND (@extra IS NULL OR (savings,hex(h.Xxh128))<(@extra,@hash))
+                ORDER BY savings DESC,hex(h.Xxh128) DESC LIMIT @limit
             ), ranked AS (
-                SELECT hex(g.Xxh128) digest,g.savings,g.copies,c.Id,c.FolderId,c.RelativePath,c.SizeBytes,c.SourceRevision,
-                ROW_NUMBER() OVER(PARTITION BY g.Xxh128,g.SizeBytes ORDER BY length(c.RelativePath),c.Id) n
-                FROM groupsPage g JOIN candidates c USING(Xxh128,SizeBytes)
+                SELECT hex(g.Xxh128) digest,g.savings,g.copies,m.Id,m.FolderId,m.RelativePath,m.SizeBytes,m.SourceRevision,
+                ROW_NUMBER() OVER(PARTITION BY g.Xxh128,g.SizeBytes ORDER BY length(m.RelativePath),m.Id) n
+                FROM groupsPage g
+                CROSS JOIN StorageHashes h INDEXED BY IX_StorageHashes_GroupRevision ON h.Xxh128=g.Xxh128
+                CROSS JOIN Media m ON m.Id=h.MediaId AND m.SourceRevision=h.Revision AND m.SizeBytes=g.SizeBytes
+                WHERE {Visible} {filter}
             )
             SELECT digest,savings,copies,Id,FolderId,RelativePath,SizeBytes,SourceRevision FROM ranked
             WHERE n<=100 ORDER BY savings DESC,digest DESC,n
-            """, new { libraryId, kind, extra, hash }, cancellationToken: ct));
+            """, new { libraryId, kind, extra, hash, limit = limit ?? 10 }, cancellationToken: ct));
         return rows.GroupBy(x => (x.Hash, x.Extra, x.Count)).Select(g => new DuplicateGroup(g.Key.Hash, g.Key.Extra,
             g.Key.Count, g.Select(x => new DuplicateCopy(x.Id, x.Folder, x.Path, x.Size, x.Revision)).ToArray())).ToArray();
+    }
+
+    internal static async Task<CleanupResult[]> QueueBatchAsync(Cleanup[] requests, Database database, FileOperations operations, CancellationToken ct)
+    {
+        if (requests is null || requests.Length is < 1 or > 500 || requests.Any(x => x is null) || requests.Select(x => x.LibraryId).Distinct().Count() != 1 ||
+            requests.Select(x => x.RemoveId).Distinct().Count() != requests.Length ||
+            requests.Select(x => x.KeepId).Intersect(requests.Select(x => x.RemoveId)).Any())
+            throw ApiRequestException.Invalid("Select up to 500 distinct copies and keep at least one copy of each group.");
+        var results = new List<CleanupResult>(requests.Length);
+        foreach (var request in requests)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var accepted = await QueueAsync(request, database, operations, ct);
+                results.Add(new(request.RemoveId, accepted.Id, null));
+            }
+            catch (ApiRequestException e)
+            {
+                results.Add(new(request.RemoveId, null, e.Message));
+                // Avoid hundreds of repeated filesystem/queue checks when the library is blocked.
+                if (e.Code is "queue_full" or "library_busy" or "read_only_library") break;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                results.Add(new(request.RemoveId, null, "The selected file could not be accessed."));
+            }
+        }
+        return results.ToArray();
+    }
+
+    internal static async Task<DuplicateCleanupStatus[]> CleanupStatusAsync(Database database, long libraryId, CancellationToken ct)
+    {
+        await using var db = await database.OpenAsync(ct);
+        return (await db.QueryAsync<DuplicateCleanupStatus>(new CommandDefinition($"""
+            SELECT Id,Source,State FROM FileOperations WHERE LibraryId=@libraryId AND RetainPath IS NOT NULL AND State IN ({FileOperations.ActiveStates})
+            UNION ALL
+            SELECT Id,Source,State FROM (
+                SELECT Id,Source,State FROM FileOperations WHERE LibraryId=@libraryId AND RetainPath IS NOT NULL
+                AND State NOT IN ({FileOperations.ActiveStates}) ORDER BY FinishedAt DESC LIMIT 500
+            )
+            """, new { libraryId }, cancellationToken: ct))).ToArray();
     }
 
     internal static async Task<FileOperationAccepted> QueueAsync(Cleanup request, Database database, FileOperations operations, CancellationToken ct)

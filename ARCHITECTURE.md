@@ -221,7 +221,7 @@ Presentation modes are views over a query result.
 
 Gallery and Flick reuse the same query contract, filter components and sort semantics, but each experience owns its active filters and navigation state. Switching applications restores that application's state; it does not copy the other application's active query. Explicit contextual actions (such as playing a selected item in Flick) may supply a scope. A viewer navigates within the query of the experience that opened it.
 
-Share search/filter implementation, not active state. Panels maintains comic-specific indexed queries. See `docs/v2/IMPLEMENTATION.md` for the v2 migration and recovery plan.
+Share search/filter implementation, not active state. Panels maintains comic-specific indexed queries.
 
 ## Pagination
 
@@ -323,3 +323,14 @@ These features must not influence the initial architecture.
 
 
 ---
+
+## Authentication
+
+One administrator is stored in SQLite, with a salted ASP.NET Core Identity
+password hash. Opaque, cryptographically random session tokens are delivered via
+an HttpOnly, SameSite=Strict cookie (Secure over HTTPS); only token hashes are
+held in server memory. Restart, password change and recovery revoke sessions.
+The API middleware gates every API route, including thumbnails, originals,
+streams, writes and administrative operations. The public auth endpoints are
+explicitly marked; random media is the only configurable exception. See the
+README for deployment, TLS, recovery and integration guidance.

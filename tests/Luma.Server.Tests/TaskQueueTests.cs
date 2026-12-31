@@ -5,6 +5,8 @@ using Luma.Server.Features.Indexing;
 using Luma.Server.Features.Status;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace Luma.Server.Tests;
 
@@ -142,7 +144,34 @@ public sealed class TaskQueueTests
         Assert.DoesNotContain(tasks, x => x.Id == "scan-502");
     }
 
-    private static WebApplicationFactory<Program> Host(PipelineFixture f) => new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing")
+    [Fact]
+    public async Task Old_active_jobs_are_not_hidden_by_large_completed_cleanup_history()
+    {
+        await using var f = await PipelineFixture.CreateAsync();
+        await BrowsingTests.SeedAsync(f, 1);
+        await using (var db = await f.Database.OpenAsync(default))
+        {
+            await db.ExecuteAsync("INSERT INTO DuplicateScans(Id,LibraryId,State,CreatedAt) VALUES(1,1,'running','2020')");
+            for (var i = 0; i < 110; i++)
+            {
+                await db.ExecuteAsync("""
+                    INSERT INTO DuplicateScans(LibraryId,State,CreatedAt) VALUES(1,'completed','2026');
+                    INSERT INTO FileOperations(Id,LibraryId,Kind,Source,IsDirectory,SourceSize,SourceModifiedTicks,State,CreatedAt,FinishedAt)
+                    VALUES(@id,1,'recycle',@id,0,1,1,'completed','2026','2026');
+                    """, new { id = Guid.NewGuid().ToString("N") });
+            }
+        }
+        // Test the queue projection, not the worker's restart recovery of running jobs.
+        await using var factory = Host(f);
+        await using var host = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services => services.RemoveAll<IHostedService>()));
+        using var client = host.CreateClient();
+        var tasks = (await client.GetFromJsonAsync<BackgroundTask[]>("/api/tasks"))!;
+        Assert.Contains(tasks, task => task.Id == "duplicate-1" && task.State == "running");
+        Assert.True(tasks.Length <= 100);
+    }
+
+    private static WebApplicationFactory<Program> Host(PipelineFixture f) => new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing").UseSetting("Luma:Auth:TestBypass", "true")
         .UseSetting("Luma:DatabasePath", f.Database.Path).UseSetting("Luma:Indexing:CachePath", f.Options.CachePath)
         .UseSetting("Luma:Indexing:Libraries:0:Id", "1").UseSetting("Luma:Indexing:Libraries:0:Name", "Test").UseSetting("Luma:Indexing:Libraries:0:Path", f.Root.Path));
 

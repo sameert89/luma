@@ -106,7 +106,7 @@ public sealed class VisibilityAndStreamingTests
         Random.Shared.NextBytes(bytes);
         await File.WriteAllBytesAsync(Path.Combine(fixture.Root.Path, "clip.mp4"), bytes);
         await fixture.ScanAsync();
-        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing")
+        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing").UseSetting("Luma:Auth:TestBypass", "true")
             .UseSetting("Luma:DatabasePath", fixture.Database.Path)
             .UseSetting("Luma:Indexing:CachePath", fixture.Options.CachePath)
             .UseSetting("Luma:Indexing:Libraries:0:Id", "1")

@@ -34,3 +34,68 @@ it('starts once, reconnects after navigation and only stops on explicit cancella
   await screen.findByText(/Scan stopped/)
   expect(posts.at(-1)).toBe('/api/tasks/duplicate-7/cancel')
 })
+
+it('shows paths and keeper by default, queues selected extras together, and refreshes after completion', async () => {
+  history.replaceState({}, '')
+  const group = {
+    hash: 'ABC',
+    extraBytes: 20,
+    count: 3,
+    copies: ['Original.jpg', 'Copy/Two.jpg', 'Copy/Three.jpg'].map((relativePath, i) => ({
+      id: i + 1,
+      folderId: 1,
+      relativePath,
+      sizeBytes: 10,
+      sourceRevision: 1,
+    })),
+  }
+  let submitted: unknown
+  let done = false
+  const urls: string[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    urls.push(url)
+    if (url.includes('cleanup-batch')) {
+      submitted = JSON.parse(String(init.body))
+      return Response.json([
+        { removeId: 2, operationId: 'a', error: null },
+        { removeId: 3, operationId: 'b', error: null },
+      ])
+    }
+    if (url.includes('cleanup-status'))
+      return Response.json(
+        submitted
+          ? ['Copy/Two.jpg', 'Copy/Three.jpg'].map((source, index) => ({
+              id: index === 0 ? 'a' : 'b',
+              source,
+              state: done ? 'completed' : 'queued',
+            }))
+          : [],
+      )
+    return Response.json(url.includes('duplicates?') && !done ? [group] : [])
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <Duplicates libraryId={1} kind="all" writable preview={vi.fn()} locate={vi.fn()} />
+    </QueryClientProvider>,
+  )
+  const user = userEvent.setup()
+  await screen.findByRole('button', { name: 'Original.jpg' })
+  expect(screen.getByText('Keeping', { exact: true })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Copy/Two.jpg' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Copy/Three.jpg' })).toBeVisible()
+  expect(urls.some(url => url.includes('duplicates?') && url.includes('limit=51'))).toBe(true)
+  await user.click(screen.getByRole('button', { name: 'Select extras on this page' }))
+  expect(screen.getAllByText('Will remove', { exact: true })).toHaveLength(2)
+  await user.click(screen.getByRole('button', { name: 'Review cleanup' }))
+  await user.click(screen.getByRole('button', { name: 'Move to recycle bin' }))
+  await screen.findAllByText('Removal queued')
+  expect(submitted).toEqual(
+    [2, 3].map(removeId => ({ libraryId: 1, removeId, keepId: 1, hash: 'ABC', permanent: false })),
+  )
+  done = true
+  await client.invalidateQueries({ queryKey: ['duplicate-cleanup', 1] })
+  await screen.findByText(/2 completed/)
+  await screen.findByText(/No matches in the index/)
+  expect(screen.queryByRole('button', { name: 'Copy/Two.jpg' })).not.toBeInTheDocument()
+})

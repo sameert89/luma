@@ -140,10 +140,11 @@ public static class TaskEndpoints
             // cleared from the queue; such a scan is listed again while that work runs, or it would be invisible.
             // Computed columns report no type when SQLite has no row to infer from (an empty or
             // freshly cleared queue), so rows map by property rather than by constructor.
-            return TypedResults.Ok((await db.QueryAsync<TaskRow>(new CommandDefinition("""
+            return TypedResults.Ok((await db.QueryAsync<TaskRow>(new CommandDefinition($"""
+                SELECT * FROM (
                 SELECT 'metadata-'||j.Id Id,j.Kind,CASE WHEN j.State='failed' AND j.FailureCode='interrupted' THEN 'interrupted' ELSE j.State END State,j.CreatedAt,j.Processed,j.Failed,0 Pending,
                   COALESCE(NULLIF(f.RelativePath,''),l.Name,(SELECT FileName FROM Media WHERE Id=json_extract(j.Request,'$.MediaIds[0]')),'Filtered library') Scope
-                FROM (SELECT * FROM MetadataJobs WHERE QueueDismissed=0 ORDER BY Id DESC LIMIT 50) j
+                FROM (SELECT * FROM MetadataJobs WHERE QueueDismissed=0 ORDER BY CASE WHEN State IN ('queued','running') THEN 0 ELSE 1 END,Id DESC LIMIT 50) j
                 LEFT JOIN Folders f ON f.Id=json_extract(j.Request,'$.Query.FolderId')
                 LEFT JOIN Libraries l ON l.Id=json_extract(j.Request,'$.Query.LibraryId')
                 UNION ALL
@@ -154,25 +155,30 @@ public static class TaskEndpoints
                   CASE WHEN s.State IN ('queued','running','completed') THEN (SELECT COUNT(*) FROM ProcessingJobs WHERE ScanId=s.Id AND State IN ('pending','running')) ELSE 0 END,
                   COALESCE(NULLIF(f.RelativePath,''),l.Name)
                 FROM (SELECT * FROM Scans WHERE QueueDismissed=0 OR State='completed' AND
-                  EXISTS(SELECT 1 FROM ProcessingJobs WHERE ScanId=Scans.Id AND State IN ('pending','running')) ORDER BY Id DESC LIMIT 50) s
+                  EXISTS(SELECT 1 FROM ProcessingJobs WHERE ScanId=Scans.Id AND State IN ('pending','running')) ORDER BY CASE WHEN {ScanFinished} THEN 1 ELSE 0 END,Id DESC LIMIT 50) s
                 LEFT JOIN Libraries l ON l.Id=s.LibraryId LEFT JOIN Folders f ON f.Id=s.FolderId
                 UNION ALL
                 SELECT 'file-'||Id,Kind,State,CreatedAt,CASE WHEN State='completed' THEN 1 ELSE 0 END,
                   CASE WHEN State='needsAttention' THEN 1 ELSE 0 END,CASE WHEN State='queued' THEN 1 ELSE 0 END,
                   Source||CASE WHEN Destination IS NULL THEN '' ELSE ' → '||Destination END
-                FROM (SELECT * FROM FileOperations WHERE QueueDismissed=0 ORDER BY CASE WHEN State IN ('completed','cancelled') THEN 1 ELSE 0 END,CreatedAt DESC LIMIT 50)
+                FROM (
+                    SELECT * FROM (SELECT * FROM FileOperations WHERE QueueDismissed=0 AND State IN ({FileOperations.ActiveStates}) ORDER BY CreatedAt DESC LIMIT 50)
+                    UNION ALL
+                    SELECT * FROM (SELECT * FROM FileOperations WHERE QueueDismissed=0 AND State NOT IN ({FileOperations.ActiveStates}) ORDER BY CreatedAt DESC LIMIT 50)
+                )
                 UNION ALL
                 SELECT 'upload-'||u.Id,'upload',COALESCE(CASE WHEN o.State='needsAttention' THEN o.State END,u.State),u.CreatedAt,u.CommittedOffset,0,u.SizeBytes-u.CommittedOffset,u.Target
-                FROM (SELECT * FROM UploadSessions WHERE QueueDismissed=0 ORDER BY CreatedAt DESC LIMIT 50) u
+                FROM (SELECT * FROM UploadSessions WHERE QueueDismissed=0 ORDER BY CASE WHEN State IN ('finalizing','waitingForClient','paused') THEN 0 ELSE 1 END,CreatedAt DESC LIMIT 50) u
                 LEFT JOIN FileOperations o ON o.Id=u.OperationId
                 UNION ALL
                 SELECT 'duplicate-'||d.Id,'duplicates',d.State,d.CreatedAt,d.Processed,d.Skipped,0,l.Name
-                FROM (SELECT * FROM DuplicateScans WHERE QueueDismissed=0 ORDER BY Id DESC LIMIT 50) d
+                FROM (SELECT * FROM DuplicateScans WHERE QueueDismissed=0 ORDER BY CASE WHEN State IN ('queued','running') THEN 0 ELSE 1 END,Id DESC LIMIT 50) d
                 JOIN Libraries l ON l.Id=d.LibraryId
                 UNION ALL
                 SELECT 'comic-'||Id,'comics',State,CreatedAt,Processed,Failed,0,COALESCE(Source,'Comic archive discovery')
-                FROM (SELECT * FROM ComicJobs WHERE QueueDismissed=0 ORDER BY Id DESC LIMIT 50)
-                ORDER BY CreatedAt DESC LIMIT 100
+                FROM (SELECT * FROM ComicJobs WHERE QueueDismissed=0 ORDER BY CASE WHEN State IN ('queued','running') THEN 0 ELSE 1 END,Id DESC LIMIT 50)
+                ) ORDER BY CASE WHEN State IN ('queued','running','reserved','deleting','published','finalizing') THEN 0
+                    WHEN State IN ('needsAttention','waitingForClient','paused') THEN 1 ELSE 2 END,CreatedAt DESC LIMIT 100
                 """, cancellationToken: ct))).Select(x => new BackgroundTask(x.Id, x.Kind, x.State, x.CreatedAt, x.Processed, x.Failed, x.Pending, x.Scope)).ToArray());
         }).WithName("GetBackgroundTasks");
     }

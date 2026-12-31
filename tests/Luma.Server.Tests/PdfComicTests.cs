@@ -83,7 +83,7 @@ public sealed class PdfComicTests
         Directory.CreateDirectory(assets);
         foreach (var extension in new[] { "bcmap", "pfb", "wasm", "mjs" })
             await File.WriteAllTextAsync(Path.Combine(assets, "asset." + extension), "pdf asset");
-        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing").UseWebRoot(webRoot)
+        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing").UseSetting("Luma:Auth:TestBypass", "true").UseWebRoot(webRoot)
             .UseSetting("Luma:DatabasePath", f.Database.Path)
             .UseSetting("Luma:Indexing:CachePath", f.Options.CachePath)
             .UseSetting("Luma:Indexing:Libraries:0:Id", "1")

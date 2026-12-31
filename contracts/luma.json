@@ -2980,6 +2980,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         ],
         "responses": {
@@ -3022,6 +3030,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FileOperationAccepted"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/cleanup-batch": {
+      "post": {
+        "tags": [
+          "Duplicates"
+        ],
+        "operationId": "CleanDuplicates",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Cleanup"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CleanupResult"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/cleanup-status": {
+      "get": {
+        "tags": [
+          "Duplicates"
+        ],
+        "operationId": "GetDuplicateCleanupStatus",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DuplicateCleanupStatus"
+                  }
                 }
               }
             }
@@ -4396,6 +4474,215 @@
         }
       }
     },
+    "/api/media/{id}/captions": {
+      "post": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "DiscoverCaptions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptionList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/media/{id}/captions/{trackId}": {
+      "get": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "GetCaptionTrack",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "trackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/auth/profile": {
+      "get": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "GetAdminProfile",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProfile"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "AdminLogin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/auth/recovery-code": {
+      "post": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "RequestRecoveryCode",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/auth/recover": {
+      "post": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "RecoverAdmin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryCredentials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "AdminLogout",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/auth/password": {
+      "put": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "ChangeAdminPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/auth/random-access": {
+      "put": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "SetRandomAccess",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RandomAccess"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/files/uploads": {
       "post": {
         "tags": [
@@ -4567,81 +4854,34 @@
           }
         }
       }
-    },
-    "/api/media/{id}/captions": {
-      "post": {
-        "tags": [
-          "Luma.Server"
-        ],
-        "operationId": "DiscoverCaptions",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CaptionList"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/media/{id}/captions/{trackId}": {
-      "get": {
-        "tags": [
-          "Luma.Server"
-        ],
-        "operationId": "GetCaptionTrack",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "trackId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "key",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
     }
   },
   "components": {
     "schemas": {
+      "AdminProfile": {
+        "required": [
+          "authenticated",
+          "setupRequired",
+          "username",
+          "anonymousRandom"
+        ],
+        "type": "object",
+        "properties": {
+          "authenticated": {
+            "type": "boolean"
+          },
+          "setupRequired": {
+            "type": "boolean"
+          },
+          "username": {
+            "type": "string",
+            "nullable": true
+          },
+          "anonymousRandom": {
+            "type": "boolean"
+          }
+        }
+      },
       "ApiProblem": {
         "required": [
           "code",
@@ -4864,6 +5104,28 @@
           },
           "permanent": {
             "type": "boolean"
+          }
+        }
+      },
+      "CleanupResult": {
+        "required": [
+          "removeId",
+          "operationId",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "removeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "operationId": {
+            "type": "string",
+            "nullable": true
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -5174,6 +5436,40 @@
         "type": "object",
         "properties": {
           "name": {
+            "type": "string"
+          }
+        }
+      },
+      "Credentials": {
+        "required": [
+          "username",
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        }
+      },
+      "DuplicateCleanupStatus": {
+        "required": [
+          "id",
+          "source",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "state": {
             "type": "string"
           }
         }
@@ -6491,6 +6787,21 @@
           }
         }
       },
+      "PasswordChange": {
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string"
+          },
+          "newPassword": {
+            "type": "string"
+          }
+        }
+      },
       "PreferenceRequest": {
         "required": [
           "preference"
@@ -6499,6 +6810,17 @@
         "properties": {
           "preference": {
             "type": "string"
+          }
+        }
+      },
+      "RandomAccess": {
+        "required": [
+          "anonymous"
+        ],
+        "type": "object",
+        "properties": {
+          "anonymous": {
+            "type": "boolean"
           }
         }
       },
@@ -6560,6 +6882,25 @@
           "settings": {
             "type": "string",
             "default": "{}"
+          }
+        }
+      },
+      "RecoveryCredentials": {
+        "required": [
+          "code",
+          "username",
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
           }
         }
       },

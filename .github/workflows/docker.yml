@@ -31,14 +31,13 @@ jobs:
       - name: Check API and frontend in the published image
         shell: bash
         run: |
-          docker run -d --name luma-smoke -p 127.0.0.1:5080:5080 luma:smoke
+          docker run -d --name luma-smoke -e Luma__Auth__AllowInsecureHttp=true -p 127.0.0.1:5080:5080 luma:smoke
           trap 'docker logs luma-smoke; docker rm -f luma-smoke' EXIT
           for attempt in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:5080/api/status > /tmp/status.json; then
+            if curl --fail --silent http://127.0.0.1:5080/healthz > /dev/null; then
+              test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:5080/api/status)" = "401"
               curl --fail --silent http://127.0.0.1:5080/ > /tmp/index.html
               python3 - <<'PY'
-          import json
-          assert json.load(open('/tmp/status.json'))['status'] == 'ready'
           assert '/assets/' in open('/tmp/index.html').read()
           PY
               exit 0
@@ -46,3 +45,5 @@ jobs:
             sleep 2
           done
           exit 1
+      - name: Verify HTTPS termination, secure sessions and forwarded-header spoofing
+        run: bash docker/smoke-proxy.sh

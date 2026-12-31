@@ -1,3 +1,4 @@
+import { Administration } from '../features/auth/Auth'
 import { flickFilters } from '../features/browse/flickFilters'
 import { bytes } from '../features/storage/chart'
 import { startUploadRecovery } from '../features/uploads/uploadQueue'
@@ -25,6 +26,8 @@ import {
   FolderOpen,
   GitFork,
   Images,
+  LayoutGrid,
+  List,
   ListChecks,
   LoaderCircle,
   Search,
@@ -225,6 +228,16 @@ export function App() {
       section: 'library',
     }),
   )
+  // Storage has its own ranking scope. Keep the last browsing scope separately,
+  // including across a reload or a change of application while in Storage.
+  const galleryBrowseSnapshot = useRef(
+    readExperience(
+      'gallery-browse',
+      gallerySnapshot.current.section === 'storage'
+        ? { filters: { libraryId: gallerySnapshot.current.filters.libraryId }, section: 'library' }
+        : gallerySnapshot.current,
+    ),
+  )
   const flickSnapshot = useRef(readExperience('flick', { filters: { mediaType: reelsMediaType }, section: 'reels' }))
   useEffect(() => {
     if (section === 'reels') {
@@ -233,6 +246,10 @@ export function App() {
     } else if (['library', 'search', 'storage', 'collections'].includes(section)) {
       gallerySnapshot.current = { filters, section }
       saveExperience('gallery', gallerySnapshot.current)
+      if (section === 'library' || section === 'search') {
+        galleryBrowseSnapshot.current = { filters, section }
+        saveExperience('gallery-browse', galleryBrowseSnapshot.current)
+      }
     }
   }, [section, filters])
   const [helpOrigin, setHelpOrigin] = useState<HelpOrigin>(() => persistedView?.helpOrigin ?? readHelpOrigin())
@@ -240,6 +257,7 @@ export function App() {
   const [searchFocusRequested, setSearchFocusRequested] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
   // Reels keeps its own filter-row visibility; Library, Search and Collections share one.
+  const [detailsView, setDetailsView] = useState(() => readSetting('luma-gallery-view') === 'details')
   const [filtersVisible, setFiltersVisible] = useState(() => readSetting('luma-show-filters') !== '0')
   const [reelsFiltersVisible, setReelsFiltersVisible] = useState(() => readSetting('luma-reels-show-filters') !== '0')
   function toggleFilters() {
@@ -561,7 +579,15 @@ export function App() {
       const saved = flickSnapshot.current.filters
       apply({ ...saved, ...reelsSortFields(reelsSort(), saved) }, target)
     } else if (target === 'library' || target === 'search')
-      apply(experience === 'flick' || experience === 'panels' ? gallerySnapshot.current.filters : filters, target)
+      apply(
+        section === 'storage' ||
+          (gallerySnapshot.current.section === 'storage' && (experience === 'flick' || experience === 'panels'))
+          ? galleryBrowseSnapshot.current.filters
+          : experience === 'flick' || experience === 'panels'
+            ? gallerySnapshot.current.filters
+            : filters,
+        target,
+      )
     else {
       window.history.pushState({ filters, section: target }, '', window.location.href)
       setSection(target)
@@ -874,12 +900,14 @@ export function App() {
     section === 'library' && folders.data?.items.length ? (
       <section
         aria-label={t('app:app.folders')}
-        className="grid grid-cols-[repeat(auto-fill,minmax(9rem,24rem))] gap-3 pb-4"
+        className={
+          detailsView ? 'flex flex-col gap-1 pb-4' : 'grid grid-cols-[repeat(auto-fill,minmax(9rem,24rem))] gap-3 pb-4'
+        }
       >
         {folders.data.items.map(folder => (
           <article
             key={folder.id}
-            className="relative w-full max-w-sm overflow-hidden rounded-xl border border-line bg-surface hover:border-accent"
+            className={`relative w-full overflow-hidden rounded-xl border border-line bg-surface hover:border-accent ${detailsView ? '' : 'max-w-sm'}`}
           >
             {/* One control opens the folder; its caption sits on the cover over a scrim that keeps white text legible on any photo or theme. */}
             <button
@@ -894,25 +922,34 @@ export function App() {
                   : apply({ ...filters, libraryId: folder.libraryId, folderId: folder.id })
               }
             >
-              <AlbumCover
-                images={coversById.get(folder.id) ?? folder.coverImages}
-                override={folder.coverOverride}
-                height="h-32 sm:h-36"
-                fallback={
-                  <div className="flex h-full items-center justify-center pb-6 text-muted">
-                    <FolderOpen className="size-8 sm:size-10" />
-                  </div>
-                }
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-linear-to-t from-black/85 via-black/50 to-transparent px-3 pt-8 pb-2.5 text-white"
-              >
-                <FolderOpen className="size-3.5 shrink-0 opacity-80" />
-                <span className="truncate text-sm font-semibold [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]">
-                  {folder.name}
+              {detailsView ? (
+                <span className="flex min-h-16 items-center gap-3 py-2 pl-3 pr-14">
+                  <FolderOpen className="size-8 shrink-0 text-accent" />
+                  <span className="min-w-0 break-all text-sm font-semibold">{folder.name}</span>
                 </span>
-              </span>
+              ) : (
+                <>
+                  <AlbumCover
+                    images={coversById.get(folder.id) ?? folder.coverImages}
+                    override={folder.coverOverride}
+                    height="h-32 sm:h-36"
+                    fallback={
+                      <div className="flex h-full items-center justify-center pb-6 text-muted">
+                        <FolderOpen className="size-8 sm:size-10" />
+                      </div>
+                    }
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-linear-to-t from-black/85 via-black/50 to-transparent px-3 pt-8 pb-2.5 text-white"
+                  >
+                    <FolderOpen className="size-3.5 shrink-0 opacity-80" />
+                    <span className="truncate text-sm font-semibold [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]">
+                      {folder.name}
+                    </span>
+                  </span>
+                </>
+              )}
             </button>
             {selecting && (
               <label htmlFor={`folder-selection-${folder.id}`} className="absolute top-1 left-1 rounded-lg bg-canvas">
@@ -1002,6 +1039,10 @@ export function App() {
           scope={`${section}:${queryString(filters)}`}
           suggestionsUrl={suggestionParams ? '/api/search/suggestions?' + suggestionParams : undefined}
           hideSearch={section === 'storage' || section === 'settings' || section === 'help'}
+          onAdministration={() => {
+            navigateSection('settings')
+            setSettingsAnchor('administration')
+          }}
           onSettings={section !== 'settings' && section !== 'help' ? () => navigateSection('settings') : undefined}
           actions={
             section === 'settings' ? (
@@ -1095,6 +1136,10 @@ export function App() {
               <Panels
                 logo={<AppSwitcher active="panels" onSelect={switchExperience} applications={applications} />}
                 onSettings={() => navigateSection('settings')}
+                onAdministration={() => {
+                  navigateSection('settings')
+                  setSettingsAnchor('administration')
+                }}
                 showJobs={showBackgroundJobs}
               />
             </Suspense>
@@ -1127,6 +1172,7 @@ export function App() {
                 </div>
                 <ApplicationSettings />
               </section>
+              <Administration />
               <section id="settings-gallery" className="scroll-mt-4">
                 <h2 className="border-b border-line px-5 py-6 text-3xl font-bold text-accent">
                   {t('app:app.gallery')}
@@ -1136,7 +1182,7 @@ export function App() {
                   title={t('app:app.randomMediaURL')}
                   description={t('app:app.generateAReusableRandomMediaLinkUsingYourGallery')}
                 >
-                  <RandomUrls filters={gallerySnapshot.current.filters} />
+                  <RandomUrls filters={galleryBrowseSnapshot.current.filters} />
                 </SettingsSection>
                 <SettingsSection
                   title={t('app:app.metadataExchange')}
@@ -1241,6 +1287,17 @@ export function App() {
                     <div className="flex shrink-0 items-center gap-2">
                       {showGallery && (
                         <>
+                          <IconButton
+                            label={t(detailsView ? 'browse:gallery.thumbnailView' : 'browse:gallery.detailsView')}
+                            aria-pressed={detailsView}
+                            onClick={() => {
+                              const next = !detailsView
+                              setDetailsView(next)
+                              localStorage.setItem('luma-gallery-view', next ? 'details' : 'thumbnails')
+                            }}
+                          >
+                            {detailsView ? <LayoutGrid className="size-4" /> : <List className="size-4" />}
+                          </IconButton>
                           <IconButton
                             label={selecting ? t('app:app.doneSelecting') : t('app:app.selectMedia')}
                             onClick={() => {
@@ -1472,6 +1529,7 @@ export function App() {
                     <Gallery
                       key={`${section}:${queryString(galleryFilters)}:${refresh}`}
                       filters={galleryFilters}
+                      detailsView={detailsView}
                       selected={selected}
                       selecting={selecting}
                       onSelect={select}

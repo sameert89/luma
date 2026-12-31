@@ -2,8 +2,12 @@ services:
   luma:
     build: .
     ports:
-      - "5080:5080"
+      - "${LUMA_BIND_ADDRESS:-127.0.0.1}:5080:5080"
     environment:
+      Luma__Auth__AllowInsecureHttp: "${LUMA_ALLOW_INSECURE_HTTP:-false}"
+      Luma__Proxy__ForwardHeaders: "${LUMA_FORWARD_HEADERS:-false}"
+      Luma__Proxy__TrustedProxies: "${LUMA_TRUSTED_PROXIES:-}"
+      Luma__PublicOrigin: "${LUMA_PUBLIC_ORIGIN:-}"
       Luma__Files__Enabled: "${LUMA_FILES_ENABLED:-false}"
       Luma__Ui__FlickEnabled: "${LUMA_FLICK_ENABLED:-true}"
       Luma__Ui__PanelsEnabled: "${LUMA_PANELS_ENABLED:-true}"

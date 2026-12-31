@@ -16,6 +16,8 @@ import {
   Pause,
   PictureInPicture2,
   Play,
+  Repeat,
+  RotateCw,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Field, IconButton, QuietButton, QuietLink, Range, Select } from '../../components/ui/Controls'
@@ -28,6 +30,7 @@ import { ReelsSeek, ViewerVideoControls, formatTime } from './VideoControls'
 import { isGif, originalStandsIn, type Media } from './api'
 import { CaptionControls, useCaptions } from './useCaptions'
 
+const loopKey = 'luma-video-loop'
 const fillKeys = { viewer: 'luma-viewer-fill', reels: 'luma-reels-fill' }
 
 // Reels gestures: the strip that holds the seek control, and how long a second tap may take.
@@ -149,6 +152,9 @@ export function MediaStage({
   const bufferTimer = useRef(0)
   const [zoom, setZoom] = useState(1)
   const [rotation, setRotation] = useState(0)
+  const [viewerLoop, setViewerLoop] = useState(() => readSetting(loopKey) === '1')
+  const videoLoops = reels ? loop : viewerLoop
+  const quarterTurn = rotation % 180 !== 0
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [fill, setFill] = useState(() => {
     const stored = readSetting(reels ? fillKeys.reels : fillKeys.viewer)
@@ -255,6 +261,20 @@ export function MediaStage({
     setZoom(level)
     zoomRef.current = level
     boundedPan(next, level)
+  }
+  function toggleLoop() {
+    const next = !viewerLoop
+    setViewerLoop(next)
+    try {
+      localStorage.setItem(loopKey, next ? '1' : '0')
+    } catch {
+      /* the choice still applies to this visit */
+    }
+  }
+  function rotateVideo() {
+    // Recenter on a new orientation without remounting the player or seeking.
+    scale(1)
+    setRotation(value => (value + 90) % 360)
   }
   function toggleFill() {
     setFill(value => {
@@ -664,7 +684,10 @@ export function MediaStage({
         if (isVideo) scale(1)
         else actualSize()
       }
-      if (!isVideo && event.key.toLowerCase() === 'r') setRotation(value => (value + 90) % 360)
+      if (event.key.toLowerCase() === 'r') {
+        if (isVideo) rotateVideo()
+        else setRotation(value => (value + 90) % 360)
+      }
     }
     if (event.key.toLowerCase() === 'f') void fullscreen()
     if (!isVideo) return
@@ -818,6 +841,7 @@ export function MediaStage({
             data-axis={reels ? 'vertical' : 'horizontal'}
             data-direction={direction}
             className={`flex h-full w-full items-center justify-center ${!reels ? 'motion-media' : ''}`}
+            style={zoomable ? { containerType: 'size' } : undefined}
           >
             {/* eslint-disable-next-line jsx-a11y/media-has-caption -- The real track is inserted by useCaptions only after explicit CC opt-in. */}
             <video
@@ -829,14 +853,14 @@ export function MediaStage({
               src={originalUrl}
               poster={!reels && item.preview.status === 'ready' ? item.preview.url : undefined}
               playsInline
-              loop={loop}
+              loop={videoLoops}
               muted={reels ? muted : viewerMuted || volume === 0}
               controls={false}
               preload="auto"
               onEnded={() => {
                 setPlaying(false)
                 syncSession()
-                onEnded?.()
+                if (!videoLoops) onEnded?.()
               }}
               onPlay={() => {
                 setPlaying(true)
@@ -876,8 +900,18 @@ export function MediaStage({
                 if (!preparing) playbackFailed.current?.()
                 setFailure(t('browse:mediaStage.thisVideoCouldNotPlayCopyItsStreamURL'))
               }}
-              className={`pointer-events-none h-full w-full ${reels && !frameReady ? 'opacity-0' : ''} ${displayFill ? 'object-cover' : 'object-contain'}`}
-              style={zoomable ? { transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` } : undefined}
+              className={`pointer-events-none h-full w-full max-w-none shrink-0 ${reels && !frameReady ? 'opacity-0' : ''} ${displayFill ? 'object-cover' : 'object-contain'}`}
+              style={
+                zoomable
+                  ? {
+                      // At 90/270 degrees, swap the element's available width and height
+                      // before rotating so object-fit uses the correct aspect ratio.
+                      width: quarterTurn ? '100cqh' : undefined,
+                      height: quarterTurn ? '100cqw' : undefined,
+                      transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})${rotation ? ` rotate(${rotation}deg)` : ''}`,
+                    }
+                  : undefined
+              }
             >
               {captions.track}
             </video>
@@ -1167,6 +1201,18 @@ export function MediaStage({
                   </QuietButton>
                 </>
               )}
+            </>
+          )}
+          {isVideo && !reels && (
+            <>
+              <QuietButton aria-pressed={viewerLoop} onClick={toggleLoop}>
+                <Repeat className={`size-4 ${viewerLoop ? 'text-accent' : ''}`} />
+                {t('browse:videoControls.loopVideo')}
+              </QuietButton>
+              <QuietButton onClick={rotateVideo}>
+                <RotateCw className="size-4" />
+                {t('browse:videoControls.rotateVideo')}
+              </QuietButton>
             </>
           )}
           {reels && onOpenViewer && (

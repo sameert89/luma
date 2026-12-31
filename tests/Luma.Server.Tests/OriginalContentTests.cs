@@ -17,7 +17,7 @@ public sealed class OriginalContentTests
         // do not race an unrelated image decoder holding a Windows file handle.
         await fixture.ProcessAllAsync();
         var bytes = await File.ReadAllBytesAsync(Path.Combine(fixture.Root.Path, "image.png"));
-        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing")
+        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing").UseSetting("Luma:Auth:TestBypass", "true")
             .UseSetting("Luma:DatabasePath", fixture.Database.Path)
             .UseSetting("Luma:Indexing:CachePath", fixture.Options.CachePath)
             .UseSetting("Luma:Indexing:Libraries:0:Id", "1")

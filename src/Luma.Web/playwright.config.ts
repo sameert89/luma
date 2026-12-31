@@ -35,7 +35,8 @@ export default defineConfig({
       command: 'dotnet run --project ../Luma.Server -c Release --no-launch-profile --urls http://127.0.0.1:5180',
       url: 'http://127.0.0.1:5180/api/status',
       env: {
-        ASPNETCORE_ENVIRONMENT: 'Production',
+        ASPNETCORE_ENVIRONMENT: 'Testing',
+        Luma__Auth__TestBypass: 'true',
         Luma__DatabasePath: path.join(fixtureDirectory, 'fixture.db'),
         Luma__Indexing__CachePath: path.join(fixtureDirectory, 'cache'),
         Luma__Indexing__Libraries__0__Id: '1',
