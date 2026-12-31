@@ -12,7 +12,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Luma.Server.Features.Status;
 
-public sealed record BackgroundTask(string Id, string Kind, string State, string CreatedAt, long Processed, long Failed, long Pending, string? Scope = null);
+public sealed record BackgroundTask(string Id, string Kind, string State, string CreatedAt, long Processed, long Failed, long Pending, string? Scope = null, TranscodeJob? Transcode = null);
 public static class TaskEndpoints
 {
     public static void MapTasks(this IEndpointRouteBuilder app)
@@ -161,7 +161,7 @@ public static class TaskEndpoints
             // cleared from the queue; such a scan is listed again while that work runs, or it would be invisible.
             // Computed columns report no type when SQLite has no row to infer from (an empty or
             // freshly cleared queue), so rows map by property rather than by constructor.
-            return TypedResults.Ok((await db.QueryAsync<TaskRow>(new CommandDefinition($"""
+            var rows = (await db.QueryAsync<TaskRow>(new CommandDefinition($"""
                 SELECT * FROM (
                 SELECT 'metadata-'||j.Id Id,j.Kind,CASE WHEN j.State='failed' AND j.FailureCode='interrupted' THEN 'interrupted' ELSE j.State END State,j.CreatedAt,j.Processed,j.Failed,0 Pending,
                   COALESCE(NULLIF(f.RelativePath,''),l.Name,(SELECT FileName FROM Media WHERE Id=json_extract(j.Request,'$.MediaIds[0]')),'Filtered library') Scope
@@ -198,13 +198,18 @@ public static class TaskEndpoints
                 UNION ALL
                 SELECT 'transcode-'||Id,'transcode',CASE WHEN State='publishing' THEN CASE WHEN Stage='needsAttention' THEN 'needsAttention' ELSE 'finalizing' END WHEN State='cancelling' THEN 'running' ELSE State END,CreatedAt,
                   CAST(COALESCE(Percent,0) AS INTEGER),CASE WHEN State='failed' THEN 1 ELSE 0 END,100-CAST(COALESCE(Percent,0) AS INTEGER),FileName
-                FROM (SELECT * FROM TranscodeJobs WHERE QueueDismissed=0 ORDER BY CASE WHEN State IN ('queued','running','publishing','cancelling') THEN 0 ELSE 1 END,CreatedAt DESC LIMIT 50)
+                FROM (SELECT * FROM TranscodeJobs WHERE QueueDismissed=0 ORDER BY CASE WHEN State IN ('running','publishing','cancelling') THEN 0 WHEN State='queued' THEN 1 ELSE 2 END,Priority DESC,CreatedAt DESC LIMIT 50)
                 UNION ALL
                 SELECT 'comic-'||Id,'comics',State,CreatedAt,Processed,Failed,0,COALESCE(Source,'Comic archive discovery')
                 FROM (SELECT * FROM ComicJobs WHERE QueueDismissed=0 ORDER BY CASE WHEN State IN ('queued','running') THEN 0 ELSE 1 END,Id DESC LIMIT 50)
                 ) ORDER BY CASE WHEN State IN ('queued','running','reserved','deleting','published','finalizing') THEN 0
                     WHEN State IN ('needsAttention','waitingForClient','paused') THEN 1 ELSE 2 END,CreatedAt DESC LIMIT 100
-                """, cancellationToken: ct))).Select(x => new BackgroundTask(x.Id, x.Kind, x.State, x.CreatedAt, x.Processed, x.Failed, x.Pending, x.Scope)).ToArray());
+                """, cancellationToken: ct))).AsList();
+            // Attach progress in a single bounded query instead of having each task row poll its own endpoint.
+            var ids = rows.Where(x => x.Kind == "transcode").Select(x => x.Id[10..]).ToArray();
+            var conversions = ids.Length == 0 ? new Dictionary<string, TranscodeJob>() :
+                (await db.QueryAsync<TranscodeJob>(new CommandDefinition("SELECT * FROM TranscodeJobs WHERE Id IN @ids", new { ids }, cancellationToken: ct))).ToDictionary(x => "transcode-" + x.Id);
+            return TypedResults.Ok(rows.Select(x => new BackgroundTask(x.Id, x.Kind, x.State, x.CreatedAt, x.Processed, x.Failed, x.Pending, x.Scope, conversions.GetValueOrDefault(x.Id))).ToArray());
         }).WithName("GetBackgroundTasks");
     }
     private sealed class TaskRow

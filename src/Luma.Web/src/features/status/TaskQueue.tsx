@@ -1,3 +1,4 @@
+import { TranscodeBatchDialog, TranscodeProgress } from '../transcoding/TranscodeProgress'
 import { RetryFailedUploads } from '../uploads/RetryFailedUploads'
 import { ResumeUploadButton } from '../uploads/ResumeUploadButton'
 import { subscribeUploads, uploadSnapshot, uploadAction } from '../uploads/uploadQueue'
@@ -11,6 +12,7 @@ import { FileRecoveryDialog } from '../files/FileRecoveryDialog'
 import { fetchBackgroundTasks, type Task } from './taskActivity'
 
 const kindLabels: Record<string, string> = {
+  transcode: t('app:conversion.title'),
   duplicates: t('app:storage.duplicates'),
   indexing: t('status:taskQueue.indexing'),
   upload: t('status:taskQueue.upload'),
@@ -27,6 +29,7 @@ const kindLabels: Record<string, string> = {
   dislikes: t('status:taskQueue.dislikedPathsExport'),
 }
 const stateLabels: Record<string, string> = {
+  skipped: t('app:conversion.stages.skipped'),
   queued: t('status:taskQueue.queued'),
   waitingForClient: t('status:taskQueue.waitingForUploadData'),
   paused: t('status:taskQueue.paused'),
@@ -86,9 +89,18 @@ function progress(task: Task) {
 
 const refresh = (client: QueryClient) =>
   Promise.all(
-    ['tasks', 'duplicate-scan', 'indexing', 'scan', 'media', 'folders', 'libraries', 'metadata-job'].map(key =>
-      client.invalidateQueries({ queryKey: [key] }),
-    ),
+    [
+      'tasks',
+      'duplicate-scan',
+      'indexing',
+      'scan',
+      'media',
+      'folders',
+      'libraries',
+      'metadata-job',
+      'storage',
+      'transcode-batch',
+    ].map(key => client.invalidateQueries({ queryKey: [key] })),
   )
 
 /**
@@ -115,8 +127,8 @@ export function TaskQueue() {
     queryFn: ({ signal }) => request<IndexingStatus>('/api/indexing', signal),
     refetchInterval: 10000,
   })
-  const finished = tasks.data?.filter(task => !isActive(task)).length ?? 0
-  const running = (tasks.data?.length ?? 0) - finished
+  const finished = tasks.data?.filter(task => !isActive(task) && task.state !== 'needsAttention').length ?? 0
+  const running = tasks.data?.filter(isActive).length ?? 0
   return (
     <section aria-label={t('status:taskQueue.taskQueue')} className="space-y-3">
       <div className="flex items-center justify-between gap-3 py-2">
@@ -175,10 +187,12 @@ function TaskRow({ task }: { task: Task }) {
   const [uploadError, setUploadError] = useState('')
   const action = useMutation({
     mutationKey: ['task-action', task.id],
-    mutationFn: (operation: 'cancel' | 'queue' | 'clear') =>
+    mutationFn: (operation: 'cancel' | 'queue' | 'clear' | 'prioritize') =>
       operation === 'cancel' && upload
         ? uploadAction(upload.key, 'cancel')
-        : request(`/api/tasks/${task.id}/${operation}`, undefined, 'POST'),
+        : operation === 'prioritize'
+          ? request(`/api/transcodes/jobs/${task.id.slice(10)}/prioritize`, undefined, 'POST')
+          : request(`/api/tasks/${task.id}/${operation}`, undefined, 'POST'),
     onSuccess: () => refresh(client),
   })
   const name = label(task)
@@ -186,6 +200,8 @@ function TaskRow({ task }: { task: Task }) {
   // Stopping indexing changes what gets indexed later, so it says so before it happens.
   const [confirming, setConfirming] = useState(false)
   const [reviewing, setReviewing] = useState(false)
+  const [batchOpen, setBatchOpen] = useState(false)
+  const conversion = task.transcode
   return (
     <article
       aria-label={`${name}, ${stateLabels[task.state] ?? task.state}`}
@@ -204,15 +220,24 @@ function TaskRow({ task }: { task: Task }) {
           {stateLabels[task.state] ?? task.state}
         </p>
       </div>
-      <p className="mt-1 text-sm text-muted">{progress(task)}</p>
+      {conversion ? (
+        <div className="mt-2">
+          <TranscodeProgress job={conversion} />
+        </div>
+      ) : (
+        <p className="mt-1 text-sm text-muted">{progress(task)}</p>
+      )}
+      {batchOpen && conversion?.batchId && (
+        <TranscodeBatchDialog id={conversion.batchId} onClose={() => setBatchOpen(false)} />
+      )}
       {reviewing && (
         <FileRecoveryDialog
-          id={task.id.slice(5)}
+          id={conversion?.fileOperationId ?? task.id.slice(5)}
           onClose={() => setReviewing(false)}
           onResolved={() => void refresh(client)}
         />
       )}
-      {task.id.startsWith('file-') && task.state === 'needsAttention' && (
+      {(task.id.startsWith('file-') || conversion?.fileOperationId) && task.state === 'needsAttention' && (
         <QuietButton className="mt-2" onClick={() => setReviewing(true)}>
           {t('status:taskQueue.reviewRecovery')}
         </QuietButton>
@@ -233,6 +258,16 @@ function TaskRow({ task }: { task: Task }) {
         </p>
       )}
       <div className="mt-2 flex flex-wrap gap-2">
+        {conversion?.batchId && (
+          <QuietButton disabled={busy} onClick={() => setBatchOpen(true)}>
+            {t('app:conversion.batch')}
+          </QuietButton>
+        )}
+        {conversion?.state === 'queued' && (
+          <QuietButton disabled={busy} onClick={() => action.mutate('prioritize')}>
+            {t('app:conversion.prioritize')}
+          </QuietButton>
+        )}
         {isActive(task) ? (
           confirming ? (
             <div className="space-y-2">
@@ -252,7 +287,8 @@ function TaskRow({ task }: { task: Task }) {
               disabled={
                 busy ||
                 (task.id.startsWith('file-') && task.state !== 'queued') ||
-                (task.id.startsWith('upload-') && task.state === 'finalizing')
+                (task.id.startsWith('upload-') && task.state === 'finalizing') ||
+                (task.kind === 'transcode' && (task.state === 'finalizing' || conversion?.state === 'cancelling'))
               }
               onClick={() => (task.kind === 'indexing' ? setConfirming(true) : action.mutate('cancel'))}
             >
@@ -261,7 +297,7 @@ function TaskRow({ task }: { task: Task }) {
           )
         ) : (
           <>
-            {task.kind !== 'upload' && canQueueAgain(task) && (
+            {task.kind !== 'upload' && !conversion?.fileOperationId && canQueueAgain(task) && (
               <QuietButton
                 aria-label={t('status:taskQueue.queueAgain', { value1: name })}
                 disabled={busy}

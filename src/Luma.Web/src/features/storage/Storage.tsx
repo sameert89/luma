@@ -1,3 +1,4 @@
+import { TranscodeForm } from '../transcoding/TranscodeForm'
 import { useState, useEffect, useRef, useLayoutEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, ArrowUp, Copy, Ellipsis, Folder, File, RefreshCw } from 'lucide-react'
@@ -374,9 +375,11 @@ export default function Storage({
           if (!v && !busy) setMenu(null)
         }}
         title={
-          action
-            ? t(action === 'delete' ? 'app:storage.deleteConfirm' : 'app:storage.trashConfirm')
-            : t('app:storage.options')
+          action === 'transcode'
+            ? t('app:conversion.title')
+            : action
+              ? t(action === 'delete' ? 'app:storage.deleteConfirm' : 'app:storage.trashConfirm')
+              : t('app:storage.options')
         }
         description={menu?.name ?? ''}
         onHistoryClosed={() => {
@@ -386,32 +389,43 @@ export default function Storage({
             locate(libraryId, item.folderId, item.kind === 'folder' ? undefined : item.id, item.name, item.bytes)
         }}
       >
-        <div className="grid gap-3 p-5">
-          {action ? (
-            <Button disabled={busy} onClick={() => void remove()}>
-              {t(action === 'delete' ? 'app:storage.delete' : 'app:storage.trash')}
-            </Button>
-          ) : (
-            <>
-              <QuietButton
-                onClick={() => {
-                  jump.current = menu
-                  setMenu(null)
-                }}
-              >
-                {t(menu?.kind === 'folder' ? 'app:storage.folder' : 'app:storage.locate')}
-              </QuietButton>
-              {writable && menu?.kind !== 'folder' && (
-                <>
-                  <QuietButton onClick={() => setAction('recycle')}>{t('app:storage.trash')}</QuietButton>
-                  <QuietButton className="text-danger" onClick={() => setAction('delete')}>
-                    {t('app:storage.delete')}
-                  </QuietButton>
-                </>
-              )}
-            </>
-          )}
-        </div>
+        {action === 'transcode' && menu ? (
+          <TranscodeForm
+            selection={menu.kind === 'folder' ? { folderId: menu.folderId } : { mediaIds: [menu.id] }}
+            initialPreset="space"
+            onDone={() => setMenu(null)}
+          />
+        ) : (
+          <div className="grid gap-3 p-5">
+            {action ? (
+              <Button disabled={busy} onClick={() => void remove()}>
+                {t(action === 'delete' ? 'app:storage.delete' : 'app:storage.trash')}
+              </Button>
+            ) : (
+              <>
+                <QuietButton
+                  onClick={() => {
+                    jump.current = menu
+                    setMenu(null)
+                  }}
+                >
+                  {t(menu?.kind === 'folder' ? 'app:storage.folder' : 'app:storage.locate')}
+                </QuietButton>
+                {writable && (menu?.kind === 'video' || menu?.kind === 'folder') && (
+                  <QuietButton onClick={() => setAction('transcode')}>{t('app:conversion.action')}</QuietButton>
+                )}
+                {writable && menu?.kind !== 'folder' && (
+                  <>
+                    <QuietButton onClick={() => setAction('recycle')}>{t('app:storage.trash')}</QuietButton>
+                    <QuietButton className="text-danger" onClick={() => setAction('delete')}>
+                      {t('app:storage.delete')}
+                    </QuietButton>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        )}
       </Modal>
     </div>
   )

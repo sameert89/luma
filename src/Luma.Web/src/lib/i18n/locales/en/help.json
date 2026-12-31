@@ -280,7 +280,7 @@
     "downloadsTheOriginalFile": "Save a copy of the original file.",
     "copyStreamURL": "Copy stream URL",
     "viewOptionsForVideos": "View options, for videos",
-    "copiesTheVideoSAddressForVLCOrAnother": "Prefer another player, or having trouble with this format? Copy the stream URL and open it in VLC or another network player.",
+    "copiesTheVideoSAddressForVLCOrAnother": "Creates an external player URL for VLC or another network player. It does not need a login; anyone holding it can stream until it expires. Default lifetime is 24 hours, configurable in Settings → Gallery → External stream links. Keep the link private.",
     "videoPlayback": "Video playback",
     "captionsCC": "Captions (CC)",
     "videoPlaybackBarAboveItOnSmallerScreensLower": "Video playback bar (above it on smaller screens); lower left in Flick",
@@ -497,6 +497,11 @@
     "storageSpace": "The recycle bin still takes up space. Check its contents before emptying it. Permanent deletion skips the bin and can’t be undone.",
     "authProfile": "User profile",
     "authProfileWhere": "Top header",
-    "authProfileWhat": "See your administrator username, open Settings or Administration, or log out. Change your password in Settings → Administration. If you forget it, request a one-time code from the server console on the sign-in page."
+    "authProfileWhat": "See your administrator username, open Settings or Administration, or log out. Change your password in Settings → Administration. If you forget it, request a one-time code from the server console on the sign-in page.",
+    "storageTranscodeWhere": "The options menu of a video or folder in Storage Manager.",
+    "storageTranscodeWhat": "Use Save space to encode a smaller video. Review eligible files, choose a copy or replacement, then follow progress in Background jobs. Replacing retains the original in the recycle bin until you purge it.",
+    "liveTranscodeWhat": "Converts video on demand for playback without changing the original, including on read-only libraries. Choose live quality in the viewer. A caution mark on a thumbnail means the browser reports an unsupported format.",
+    "transcodeWhere": "Video menu, viewer options, or Gallery multi-selection. File management and a writable library are required.",
+    "transcodeWhat": "Save a web-compatible copy beside the original, or replace it after validation. Other presets include Save space, approximate target size and Custom. Advanced controls set codec, encoder, quality, dimensions, audio and filters. Review before queueing; additional streams may be lost. Replacement requires confirmation and keeps the original in recycle bin."
   }
 }

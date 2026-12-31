@@ -5611,6 +5611,15 @@
           "scope": {
             "type": "string",
             "nullable": true
+          },
+          "transcode": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TranscodeJob"
+              }
+            ],
+            "nullable": true
           }
         }
       },

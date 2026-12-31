@@ -1,3 +1,4 @@
+import { SelectionTranscode } from '../features/transcoding/TranscodeForm'
 import { Administration } from '../features/auth/Auth'
 import { StreamLinkSettings } from '../features/transcoding/StreamLinkSettings'
 import { TranscodeSettings } from '../features/transcoding/TranscodeSettings'
@@ -1402,7 +1403,7 @@ export function App() {
                     </>
                   )}
                   {(selected.size > 0 || selectedFolders.size > 0) && (
-                    <div className="flex items-center gap-3 rounded-2xl bg-surface p-3">
+                    <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface p-3">
                       <p className="text-sm">
                         {t('app:app.selected', {
                           count: selected.size + selectedFolders.size,
@@ -1412,6 +1413,9 @@ export function App() {
                         <Tag className="mr-2 size-4" />
                         {t('app:app.editTags')}
                       </Button>
+                      {selected.size > 0 && (
+                        <SelectionTranscode mediaIds={[...selected]} libraryId={filters.libraryId} />
+                      )}
                       <IconButton
                         label={t('app:app.clearSelection')}
                         onClick={() => {

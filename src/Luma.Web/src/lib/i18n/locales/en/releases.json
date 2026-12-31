@@ -14,7 +14,10 @@
         "In Filters, pick several folders to browse together. Choose AND to require every selected tag or OR to match any of them.",
         "Sections with active filters open automatically. Tap outside the folder suggestions to dismiss them.",
         "In Flick, swipe along the far right edge to change the volume. There’s more room for your thumb to scroll through videos.",
-        "Media details now shows where a file lives, from the library down to the file name."
+        "Media details now shows where a file lives, from the library down to the file name.",
+        "Videos that the browser cannot play have a caution mark. Play them with on-demand transcoding, or copy an expiring external player link.",
+        "Convert videos from the viewer, Gallery selections or Storage Manager. Save a copy beside the original or replace it after validation, with recovery through the recycle bin.",
+        "Choose web compatible, save space, approximate target size or custom settings; follow hardware-aware encoding progress and batches in Background jobs."
       ]
     },
     {

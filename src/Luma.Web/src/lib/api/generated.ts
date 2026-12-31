@@ -1878,6 +1878,7 @@ export interface components {
             /** Format: int64 */
             pending: number;
             scope?: string | null;
+            transcode?: components["schemas"]["TranscodeJob"] | null;
         };
         BulkTagsRequest: {
             mediaIds: number[];

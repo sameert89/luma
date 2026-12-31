@@ -119,6 +119,38 @@ encoder check performs small test encodes; hardware encoders require access
 to their device inside the container. For live playback, H.264 and AAC are
 used for compatibility. The source library can stay read-only.
 
+### Save a converted video or compress a batch
+
+Permanent conversions require **Settings → File management** to be enabled and
+a writable library. Use **Transcode** in a video’s menu or viewer options, the
+Gallery selection toolbar, or a Storage Manager video/folder menu. Storage
+Manager starts with the Save space preset; folder conversions can include
+subfolders. Select up to 500 items per batch. Photos, missing entries, read-only
+libraries and already queued videos are excluded during review.
+
+- **Web compatible:** MP4, H.264 and AAC, with stream copy when compatible.
+- **Save space:** HEVC; an output that is not smaller is skipped. Some browsers
+  still need live conversion to play HEVC.
+- **Target size:** estimated output size per video using average bitrate.
+- **Custom:** codec, format, encoder, rate control, quality, max dimensions and
+  frame rate, audio bitrate/channels, HDR tone mapping and deinterlacing.
+
+Review the proposed outputs before queueing. Save a copy beside the original
+with a configurable filename suffix, or explicitly confirm replacement.
+Replacement publishes a validated output and retains the original in the
+recycle bin; purge the recycled original to reclaim disk space. Secondary audio,
+subtitle and other streams are not retained by the initial encoder; replacement
+is blocked unless loss of additional streams is explicitly permitted. The
+original remains untouched if encoding fails or is cancelled before publication.
+
+Follow each video and batch in **Background jobs** for progress, encoder, FPS,
+speed, estimated time, measured output size, errors, cancellation, retry and
+queue priority. Publication is a recoverable file operation and cannot be
+cancelled once journaled. Auto encoder selection prefers tested hardware and
+can fall back to software. A container must have access to the GPU devices
+and an FFmpeg build supporting the hardware before hardware encoding is
+available.
+
 ### External player links
 
 In a video viewer's options, choose **Copy stream URL** and paste the temporary

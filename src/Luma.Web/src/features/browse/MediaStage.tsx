@@ -1,3 +1,4 @@
+import { TranscodeAction, TranscodeForm } from '../transcoding/TranscodeForm'
 import { t } from '../../lib/i18n'
 import { containWheelZoom, zoomPan, type ZoomPoint } from '../../lib/zoom'
 import { readSetting } from '../../app/uiDefaults'
@@ -177,8 +178,17 @@ export function MediaStage({
   const [linkPending, setLinkPending] = useState(false)
   const linkRequest = useRef<AbortController | null>(null)
   const [localOptionsOpen, setLocalOptionsOpen] = useState(false)
+  const [conversionOpen, setConversionOpen] = useState(false)
   const optionsOpen = controlledOptionsOpen ?? localOptionsOpen
   const setOptionsOpen = onOptionsOpenChange ?? setLocalOptionsOpen
+  useEffect(() => {
+    if (!optionsOpen) setConversionOpen(false)
+  }, [optionsOpen])
+  function openConversion() {
+    video.current?.pause()
+    setConversionOpen(true)
+    setOptionsOpen(true)
+  }
   const [playing, setPlaying] = useState(false)
   const [frameReadyId, setFrameReadyId] = useState<number | null>(null)
   const frameReady = frameReadyId === item.id
@@ -1185,6 +1195,7 @@ export function MediaStage({
                 {t('browse:liveTranscode.playNow')}
               </Button>
             )}
+            {presented && isVideo && <TranscodeAction libraryId={item.libraryId} onClick={openConversion} />}
           </div>
         )}
       </div>
@@ -1200,185 +1211,193 @@ export function MediaStage({
               {t('browse:liveTranscode.playNow')}
             </Button>
           )}
+          {presented && isVideo && <TranscodeAction libraryId={item.libraryId} onClick={openConversion} />}
         </div>
       )}
       <Modal
         open={optionsOpen}
         onOpenChange={setOptionsOpen}
-        title={t('browse:mediaStage.viewOptions')}
+        title={t(conversionOpen ? 'app:conversion.title' : 'browse:mediaStage.viewOptions')}
         description={t('browse:mediaStage.fitPlaybackAndDownloadActionsForThisItem')}
         sheet
       >
-        {/* Labeled settings sit in their own row: mixed into the button row, their taller
+        {conversionOpen ? (
+          <TranscodeForm selection={{ mediaIds: [item.id] }} onDone={() => setOptionsOpen(false)} />
+        ) : (
+          <>
+            {/* Labeled settings sit in their own row: mixed into the button row, their taller
           label + control stack stretched every pill beside them to the same height. */}
-        {isVideo && (
-          <div className="grid gap-4 px-5 pt-5 sm:grid-cols-2">
-            {liveSession && (
-              <Field label={t('browse:liveTranscode.quality')}>
-                <Select
-                  value={liveSession.session.quality}
-                  onChange={event => startLive(event.target.value as LiveQuality)}
-                >
-                  {(['auto', 'original', '1080p', '720p', '480p'] as const).map(quality => (
-                    <option key={quality} value={quality}>
-                      {t(`browse:liveTranscode.qualityOptions.${quality}`)}
-                    </option>
-                  ))}
-                </Select>
-                {live.status && (
-                  <p className="text-xs text-muted">
-                    {t('browse:liveTranscode.status', {
-                      encoder: live.status.progress.encoder,
-                      count: live.status.cachedSegments,
-                    })}
-                  </p>
+            {isVideo && (
+              <div className="grid gap-4 px-5 pt-5 sm:grid-cols-2">
+                {liveSession && (
+                  <Field label={t('browse:liveTranscode.quality')}>
+                    <Select
+                      value={liveSession.session.quality}
+                      onChange={event => startLive(event.target.value as LiveQuality)}
+                    >
+                      {(['auto', 'original', '1080p', '720p', '480p'] as const).map(quality => (
+                        <option key={quality} value={quality}>
+                          {t(`browse:liveTranscode.qualityOptions.${quality}`)}
+                        </option>
+                      ))}
+                    </Select>
+                    {live.status && (
+                      <p className="text-xs text-muted">
+                        {t('browse:liveTranscode.status', {
+                          encoder: live.status.progress.encoder,
+                          count: live.status.cachedSegments,
+                        })}
+                      </p>
+                    )}
+                  </Field>
                 )}
-              </Field>
+                {reels && (
+                  <Field label={t('browse:mediaStage.volume2')}>
+                    <Range
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={volume}
+                      className="w-full"
+                      onChange={event => changeVolume(Number(event.target.value))}
+                    />
+                  </Field>
+                )}
+                <Field label={t('browse:mediaStage.playbackSpeed')}>
+                  <Select
+                    value={rate}
+                    onChange={event => {
+                      const value = Number(event.target.value)
+                      setRate(value)
+                      if (video.current) video.current.playbackRate = value
+                    }}
+                  >
+                    <option value="0.5">0.5×</option>
+                    <option value="1">1×</option>
+                    <option value="1.5">1.5×</option>
+                    <option value="2">2×</option>
+                  </Select>
+                </Field>
+              </div>
             )}
-            {reels && (
-              <Field label={t('browse:mediaStage.volume2')}>
-                <Range
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={volume}
-                  className="w-full"
-                  onChange={event => changeVolume(Number(event.target.value))}
-                />
-              </Field>
+            {zoomable && (
+              <div className="px-5 pt-5">
+                <Field label={t('browse:mediaStage.zoom')}>
+                  <Range
+                    aria-label={t('browse:mediaStage.zoom')}
+                    min={1}
+                    max={8}
+                    step={0.01}
+                    value={zoom}
+                    onChange={event => scale(Number(event.target.value))}
+                  />
+                </Field>
+              </div>
             )}
-            <Field label={t('browse:mediaStage.playbackSpeed')}>
-              <Select
-                value={rate}
-                onChange={event => {
-                  const value = Number(event.target.value)
-                  setRate(value)
-                  if (video.current) video.current.playbackRate = value
+            <div className="flex flex-wrap items-center gap-2 p-5">
+              <QuietButton
+                onClick={() => {
+                  toggleFill()
                 }}
               >
-                <option value="0.5">0.5×</option>
-                <option value="1">1×</option>
-                <option value="1.5">1.5×</option>
-                <option value="2">2×</option>
-              </Select>
-            </Field>
-          </div>
-        )}
-        {zoomable && (
-          <div className="px-5 pt-5">
-            <Field label={t('browse:mediaStage.zoom')}>
-              <Range
-                aria-label={t('browse:mediaStage.zoom')}
-                min={1}
-                max={8}
-                step={0.01}
-                value={zoom}
-                onChange={event => scale(Number(event.target.value))}
-              />
-            </Field>
-          </div>
-        )}
-        <div className="flex flex-wrap items-center gap-2 p-5">
-          <QuietButton
-            onClick={() => {
-              toggleFill()
-            }}
-          >
-            {fill ? t('browse:mediaStage.fit') : t('browse:mediaStage.fill')}
-          </QuietButton>
-          {zoomable && (
-            <>
-              <QuietButton aria-label={t('browse:mediaStage.zoomOut')} onClick={() => scale(zoom / 1.25)}>
-                −
+                {fill ? t('browse:mediaStage.fit') : t('browse:mediaStage.fill')}
               </QuietButton>
-              <QuietButton aria-label={t('browse:mediaStage.resetZoom')} onClick={() => scale(1)}>
-                {Math.round(zoom * 100)}%
-              </QuietButton>
-              <QuietButton aria-label={t('browse:mediaStage.zoomIn')} onClick={() => scale(zoom * 1.25)}>
-                +
-              </QuietButton>
-              {!isVideo && (
+              {zoomable && (
                 <>
-                  <QuietButton onClick={actualSize}>{t('browse:mediaStage.actualSize')}</QuietButton>
-                  <QuietButton onClick={() => setRotation(value => (value + 90) % 360)}>
-                    {t('browse:mediaStage.rotate')}
+                  <QuietButton aria-label={t('browse:mediaStage.zoomOut')} onClick={() => scale(zoom / 1.25)}>
+                    −
+                  </QuietButton>
+                  <QuietButton aria-label={t('browse:mediaStage.resetZoom')} onClick={() => scale(1)}>
+                    {Math.round(zoom * 100)}%
+                  </QuietButton>
+                  <QuietButton aria-label={t('browse:mediaStage.zoomIn')} onClick={() => scale(zoom * 1.25)}>
+                    +
+                  </QuietButton>
+                  {!isVideo && (
+                    <>
+                      <QuietButton onClick={actualSize}>{t('browse:mediaStage.actualSize')}</QuietButton>
+                      <QuietButton onClick={() => setRotation(value => (value + 90) % 360)}>
+                        {t('browse:mediaStage.rotate')}
+                      </QuietButton>
+                    </>
+                  )}
+                </>
+              )}
+              {isVideo && !reels && (
+                <>
+                  <QuietButton aria-pressed={viewerLoop} onClick={toggleLoop}>
+                    <Repeat className={`size-4 ${viewerLoop ? 'text-accent' : ''}`} />
+                    {t('browse:videoControls.loopVideo')}
+                  </QuietButton>
+                  <QuietButton onClick={rotateVideo}>
+                    <RotateCw className="size-4" />
+                    {t('browse:videoControls.rotateVideo')}
                   </QuietButton>
                 </>
               )}
-            </>
-          )}
-          {isVideo && !reels && (
-            <>
-              <QuietButton aria-pressed={viewerLoop} onClick={toggleLoop}>
-                <Repeat className={`size-4 ${viewerLoop ? 'text-accent' : ''}`} />
-                {t('browse:videoControls.loopVideo')}
-              </QuietButton>
-              <QuietButton onClick={rotateVideo}>
-                <RotateCw className="size-4" />
-                {t('browse:videoControls.rotateVideo')}
-              </QuietButton>
-            </>
-          )}
-          {reels && onOpenViewer && (
-            <QuietButton
-              onClick={() => {
-                const player = video.current
-                if (player) {
-                  resumePlayback.current ||= !player.paused
-                  player.pause()
-                }
-                onOpenViewer(item)
-                setOptionsOpen(false)
-              }}
-            >
-              {t('browse:mediaStage.openInViewer')}
-            </QuietButton>
-          )}
-          {isVideo && pictureInPictureAvailable && (
-            <QuietButton
-              onClick={() => {
-                void pictureInPicture()
-                setOptionsOpen(false)
-              }}
-            >
-              <PictureInPicture2 className="size-4" />
-              {t('browse:mediaStage.pictureInPicture')}
-            </QuietButton>
-          )}
-          <QuietButton
-            onClick={() => {
-              void fullscreen()
-              setOptionsOpen(false)
-            }}
-          >
-            <Maximize className="size-4" />
-            {t('browse:mediaStage.fullscreen')}
-          </QuietButton>
-          <QuietLink href={`${originalUrl}?download=true`}>
-            <Download className="size-4" />
-            {t('browse:mediaStage.download')}
-          </QuietLink>
-          {isVideo &&
-            (liveSession ? (
+              {reels && onOpenViewer && (
+                <QuietButton
+                  onClick={() => {
+                    const player = video.current
+                    if (player) {
+                      resumePlayback.current ||= !player.paused
+                      player.pause()
+                    }
+                    onOpenViewer(item)
+                    setOptionsOpen(false)
+                  }}
+                >
+                  {t('browse:mediaStage.openInViewer')}
+                </QuietButton>
+              )}
+              {isVideo && pictureInPictureAvailable && (
+                <QuietButton
+                  onClick={() => {
+                    void pictureInPicture()
+                    setOptionsOpen(false)
+                  }}
+                >
+                  <PictureInPicture2 className="size-4" />
+                  {t('browse:mediaStage.pictureInPicture')}
+                </QuietButton>
+              )}
               <QuietButton
                 onClick={() => {
-                  live.stop()
+                  void fullscreen()
                   setOptionsOpen(false)
                 }}
               >
-                {t('browse:liveTranscode.stop')}
+                <Maximize className="size-4" />
+                {t('browse:mediaStage.fullscreen')}
               </QuietButton>
-            ) : (
-              <QuietButton disabled={live.pending} onClick={() => startLive()}>
-                {t('browse:liveTranscode.playNow')}
-              </QuietButton>
-            ))}
-          {isVideo && (
-            <QuietButton disabled={linkPending} onClick={() => void copyStreamLink()}>
-              {t('browse:mediaStage.copyStreamURL')}
-            </QuietButton>
-          )}
-        </div>
+              <QuietLink href={`${originalUrl}?download=true`}>
+                <Download className="size-4" />
+                {t('browse:mediaStage.download')}
+              </QuietLink>
+              {isVideo &&
+                (liveSession ? (
+                  <QuietButton
+                    onClick={() => {
+                      live.stop()
+                      setOptionsOpen(false)
+                    }}
+                  >
+                    {t('browse:liveTranscode.stop')}
+                  </QuietButton>
+                ) : (
+                  <QuietButton disabled={live.pending} onClick={() => startLive()}>
+                    {t('browse:liveTranscode.playNow')}
+                  </QuietButton>
+                ))}
+              {optionsOpen && isVideo && <TranscodeAction libraryId={item.libraryId} onClick={openConversion} />}
+              {isVideo && (
+                <QuietButton disabled={linkPending} onClick={() => void copyStreamLink()}>
+                  {t('browse:mediaStage.copyStreamURL')}
+                </QuietButton>
+              )}
+            </div>
+          </>
+        )}
       </Modal>
       <Modal
         open={streamLink !== null}
