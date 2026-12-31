@@ -94,12 +94,57 @@ public sealed class TranscodeJobQueue(Database database, IndexingOptions indexin
         catch (ApiRequestException error) { return new(row.Id, row.FileName, row.SizeBytes, null, null, error.Code); }
     }
 
+    private sealed record TargetKey
+    {
+        public long LibraryId { get; init; }
+        public string PathKey { get; init; } = "";
+    }
+
+    private sealed class TargetReservation
+    {
+        public long LibraryId { get; set; }
+        public string Target { get; set; } = "";
+    }
+
+    // Review the same collisions at admission that can be found from the index. No source
+    // or destination stat calls: unexpected files added outside Luma are checked at publication.
+    private async Task<TranscodePreviewItem[]> EvaluateAllAsync(SqliteConnection db, SqliteTransaction? tx,
+        IReadOnlyList<Candidate> rows, TranscodeJobRequest request, IReadOnlyList<TargetReservation> activeJobs, CancellationToken ct)
+    {
+        var items = rows.Select(row => Evaluate(row, request)).ToArray();
+        var byId = rows.ToDictionary(row => row.Id);
+        TargetKey Key(long libraryId, string path) => new() { LibraryId = libraryId, PathKey = indexing.Libraries.Find(root => root.Id == libraryId)?.Key(path) ?? path };
+        var targets = items.Where(x => x.FailureCode is null && x.Target is not null)
+            .Select(x => (Item: x, Target: Key(byId[x.MediaId].LibraryId, x.Target!), Source: Key(byId[x.MediaId].LibraryId, byId[x.MediaId].RelativePath)))
+            .ToArray();
+        var keys = targets.Where(x => x.Target != x.Source).Select(x => x.Target).Distinct().ToArray();
+        var occupied = keys.Length == 0 ? new HashSet<TargetKey>() :
+            (await db.QueryAsync<TargetKey>(new CommandDefinition("""
+                WITH desired AS (SELECT json_extract(value,'$.LibraryId') LibraryId,json_extract(value,'$.PathKey') PathKey FROM json_each(@keys))
+                SELECT d.LibraryId,d.PathKey FROM desired d WHERE
+                    EXISTS(SELECT 1 FROM Media WHERE LibraryId=d.LibraryId AND PathKey=d.PathKey)
+                    OR EXISTS(SELECT 1 FROM Folders WHERE LibraryId=d.LibraryId AND PathKey=d.PathKey)
+                    OR EXISTS(SELECT 1 FROM Comics WHERE LibraryId=d.LibraryId AND PathKey=d.PathKey)
+                """, new { keys = JsonSerializer.Serialize(keys) }, tx, cancellationToken: ct))).ToHashSet();
+        var reserved = activeJobs.Select(x => Key(x.LibraryId, x.Target)).ToHashSet();
+        var failures = new Dictionary<long, string>();
+        foreach (var target in targets)
+        {
+            if (occupied.Contains(target.Target)) failures[target.Item.MediaId] = "indexed_destination_exists";
+            else if (!reserved.Add(target.Target)) failures[target.Item.MediaId] = "path_busy";
+        }
+        return items.Select(x => failures.TryGetValue(x.MediaId, out var code) ? x with { FailureCode = code } : x).ToArray();
+    }
+
+    private static async Task<IReadOnlyList<TargetReservation>> ActiveJobsAsync(SqliteConnection db, SqliteTransaction? tx, CancellationToken ct) =>
+        (await db.QueryAsync<TargetReservation>(new CommandDefinition("SELECT LibraryId,Target FROM TranscodeJobs WHERE State IN ('queued','running','cancelling','publishing') LIMIT 2001", transaction: tx, cancellationToken: ct))).AsList();
+
     public async Task<TranscodePreview> PreviewAsync(TranscodeJobRequest request, CancellationToken ct)
     {
         ValidateRequest(request, false);
         await using var db = await database.OpenAsync(ct);
         var rows = await CandidatesAsync(db, null, request, ct);
-        var items = rows.Select(row => Evaluate(row, request)).ToArray();
+        var items = await EvaluateAllAsync(db, null, rows, request, await ActiveJobsAsync(db, null, ct), ct);
         var eligible = items.Where(x => x.FailureCode is null).ToArray();
         return new(request.MediaIds?.Distinct().Count() ?? rows.Count, eligible.Length, eligible.Sum(x => x.SourceBytes),
             eligible.All(x => x.EstimatedBytes.HasValue) ? eligible.Sum(x => x.EstimatedBytes ?? 0) : null, items);
@@ -113,17 +158,15 @@ public sealed class TranscodeJobQueue(Database database, IndexingOptions indexin
         using var tx = db.BeginTransaction();
         var rows = await CandidatesAsync(db, tx, request, ct);
         var batch = Guid.NewGuid().ToString("N");
-        var queue = (await db.QueryAsync<TranscodeJob>(new CommandDefinition("SELECT * FROM TranscodeJobs WHERE State IN ('queued','running','cancelling','publishing') LIMIT 2001", transaction: tx, cancellationToken: ct))).AsList();
-        var activeTargets = queue.Select(x => (x.LibraryId, indexing.Libraries.Find(root => root.Id == x.LibraryId)?.Key(x.Target) ?? x.Target)).ToHashSet();
+        var queue = await ActiveJobsAsync(db, tx, ct);
+        var reviewed = (await EvaluateAllAsync(db, tx, rows, request, queue, ct)).ToDictionary(x => x.MediaId);
         var optionsJson = JsonSerializer.Serialize(request.Options);
         var now = DateTimeOffset.UtcNow.ToString("O");
         List<TranscodeJob> jobs = [];
         foreach (var row in rows)
         {
-            var item = Evaluate(row, request);
+            var item = reviewed[row.Id];
             if (item.FailureCode is not null || item.Target is null) continue;
-            var root = operations.WritableRoot(row.LibraryId);
-            if (!activeTargets.Add((row.LibraryId, root.Key(item.Target)))) continue;
             jobs.Add(new()
             {
                 Id = Guid.NewGuid().ToString("N"),
@@ -189,6 +232,7 @@ public sealed class TranscodeJobQueue(Database database, IndexingOptions indexin
         if (old.FileOperationId is not null)
             throw new ApiRequestException(409, "publication_started", "Resolve the existing file operation before retrying.");
         var original = JsonSerializer.Deserialize<TranscodeSource>(old.SourceJson)!;
+        await original.CheckAsync(database, indexing, ct);
         var suffix = old.OutputMode == "copy" ? Path.GetFileNameWithoutExtension(old.Target)[Path.GetFileNameWithoutExtension(original.RelativePath).Length..] : ".transcoded";
         var queued = await EnqueueAsync(new(JsonSerializer.Deserialize<TranscodeOptions>(old.OptionsJson)!, old.OutputMode, [old.MediaId], Suffix: suffix, ConfirmReplace: true), ct);
         await using var db = await database.OpenAsync(ct);
