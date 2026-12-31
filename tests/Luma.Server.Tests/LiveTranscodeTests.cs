@@ -10,6 +10,14 @@ namespace Luma.Server.Tests;
 
 public sealed class LiveTranscodeTests
 {
+    [Theory]
+    [InlineData(80, 1)]
+    [InlineData(6000, 1)]
+    [InlineData(24005, 4)]
+    [InlineData(24760, 5)]
+    public void Audio_padding_does_not_create_an_empty_video_segment(long duration, int count) =>
+        Assert.Equal(count, LiveTranscodes.SegmentCount(duration));
+
     [Fact]
     public async Task Seekable_live_segments_are_created_on_demand_and_removed_on_close()
     {

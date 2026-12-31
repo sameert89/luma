@@ -16,6 +16,11 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
     TranscodeScheduler scheduler, TranscodeSettings settings, TimeProvider clock, ILogger<LiveTranscodes> logger) : BackgroundService
 {
     private const int SegmentSeconds = 6;
+    // Audio padding can extend a clip a few milliseconds past a segment
+    // boundary. Fold that tail into the last segment so it still has video.
+    internal static int SegmentCount(long milliseconds) =>
+        Math.Max(1, (int)Math.Ceiling((milliseconds - 250) / (SegmentSeconds * 1000d)));
+
     private const int MaxSessions = 16;
     private readonly SemaphoreSlim creation = new(1);
     private readonly ConcurrentDictionary<string, Session> sessions = new();
@@ -35,7 +40,8 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
         public EncodeProgress Progress = new("ready", "auto");
         public long LastActivity = now.UtcTicks;
         public int Requests;
-        public int Count => (int)Math.Ceiling(Duration / (SegmentSeconds * 1000d));
+        public int Count => SegmentCount(Duration);
+        public double Seconds(int index) => index == Count - 1 ? Duration / 1000d - index * SegmentSeconds : SegmentSeconds;
     }
 
     public async Task<LiveTranscodeSession> CreateAsync(long mediaId, LiveTranscodeRequest request, CancellationToken ct)
@@ -92,7 +98,7 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
         var playlist = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-INDEPENDENT-SEGMENTS\n");
         for (var i = 0; i < session.Count; i++)
         {
-            var seconds = Math.Min(SegmentSeconds, session.Duration / 1000d - i * SegmentSeconds);
+            var seconds = session.Seconds(i);
             playlist.Append("#EXTINF:").Append(seconds.ToString("F3", CultureInfo.InvariantCulture)).Append(",\n").Append(i).Append(".ts\n");
         }
         return playlist.Append("#EXT-X-ENDLIST\n").ToString();
@@ -136,7 +142,7 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
                             throw new ApiRequestException(507, "transcode_cache_full", "Not enough free storage for live conversion.");
                         var sourcePath = session.Source.Resolve(options);
                         var start = index * SegmentSeconds;
-                        var duration = Math.Min(SegmentSeconds, session.Duration / 1000d - start);
+                        var duration = session.Seconds(index);
                         var encoder = await engine.EncodeSegmentAsync(sourcePath, scratch, session.Plan, start, duration,
                             lease.Threads, p => Volatile.Write(ref session.Progress, p), token);
                         await session.Source.CheckAsync(database, options, token);
