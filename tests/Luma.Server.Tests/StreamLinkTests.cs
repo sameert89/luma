@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Dapper;
 using Luma.Server.Features.Auth;
+using Luma.Server.Features.Indexing;
 using Luma.Server.Features.Transcoding;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
@@ -55,6 +56,8 @@ public sealed class StreamLinkTests
             return (await response.Content.ReadFromJsonAsync<StreamLinkResponse>())!;
         }
         var first = await Create();
+        await host.Services.GetRequiredService<IndexingSetup>().InitializeAsync(default);
+        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync(first.Url)).StatusCode);
         Assert.Equal(clock.GetUtcNow().AddHours(24), first.ExpiresAt);
         await using (var db = await fixture.Database.OpenAsync(default))
         {

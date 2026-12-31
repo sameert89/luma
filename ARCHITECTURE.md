@@ -336,3 +336,17 @@ explicitly marked. Random media has an opt-in anonymous mode, and the dedicated
 external stream endpoint accepts only a short-lived, video-scoped bearer link.
 The original-media endpoint remains protected. See the
 README for deployment, TLS, recovery and integration guidance.
+
+## Transcoding (2.1)
+
+Explicitly requested live and permanent conversions share a server-side FFmpeg
+planner, capability detector, admission scheduler and output validator. The
+planner distinguishes remuxing/audio conversion from video encoding, chooses
+codec-specific quality settings, preserves aspect ratio and avoids upscaling.
+Capabilities are determined by a real test encode and decode, not simply by
+FFmpeg's list of compiled encoders. Auto mode may fall back from a failed
+hardware encode to verified software encoding. The scheduler reserves live
+capacity when multiple jobs are allowed and uses Linux CPU accounting to
+avoid admitting more batch work under load. A single-slot host cannot preempt
+an already running conversion. Browsing remains entirely independent of the
+encoder; only explicit jobs and indexing can read original video bytes.
