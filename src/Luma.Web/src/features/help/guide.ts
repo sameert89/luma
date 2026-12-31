@@ -791,13 +791,13 @@ export const guideSections: GuideSection[] = [
           {
             icons: [Repeat],
             name: t('help:guide.loopVideo'),
-            where: t('help:guide.viewOptions'),
+            where: t('help:guide.videoQuickActions'),
             what: t('help:guide.loopVideoDescription'),
           },
           {
             icons: [RotateCw],
             name: t('help:guide.rotateVideo'),
-            where: t('help:guide.viewOptions'),
+            where: t('help:guide.videoQuickActions'),
             what: t('help:guide.rotateVideoDescription'),
           },
           {

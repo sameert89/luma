@@ -1,5 +1,7 @@
 {
   "liveTranscode": {
+    "traceId": "Request ID {{id}}",
+    "sessionId": "Session ID {{id}}",
     "incompatible": "This video may not play in your browser.",
     "playNow": "Play now (transcode)",
     "starting": "Starting live conversion…",

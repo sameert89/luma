@@ -44,11 +44,12 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
         public double Seconds(int index) => index == Count - 1 ? Duration / 1000d - index * SegmentSeconds : SegmentSeconds;
     }
 
-    public async Task<LiveTranscodeSession> CreateAsync(long mediaId, LiveTranscodeRequest request, CancellationToken ct)
+    public async Task<LiveTranscodeSession> CreateAsync(long mediaId, LiveTranscodeRequest request, string traceId, CancellationToken ct)
     {
         if (request.Quality is not ("auto" or "original" or "1080p" or "720p" or "480p") || request.Encoder is not { Length: >= 1 and <= 40 })
             throw ApiRequestException.Invalid("Invalid live playback settings.");
         if (!await creation.WaitAsync(TimeSpan.FromSeconds(3), ct)) throw new ApiRequestException(429, "transcode_busy", "Wait for the current playback session to start.");
+        var stage = "source";
         try
         {
             await CleanupAsync();
@@ -57,16 +58,13 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
             var path = source.Resolve(options);
             using var probeTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             probeTimeout.CancelAfter(TimeSpan.FromSeconds(30));
+            stage = "probing";
             MediaMetadata metadata;
             try { metadata = await processor.ProbeAsync(path, probeTimeout.Token); }
-            catch (ProcessingException error)
-            {
-                logger.LogWarning("Live probe for media {MediaId} failed: {Code} {Detail}", mediaId, error.Code, error.Diagnostic);
-                throw new ApiRequestException(422, "invalid_video", "Video metadata could not be read.");
-            }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new ApiRequestException(503, "probe_timeout", "Video metadata read timed out."); }
             if (metadata.DurationMs is not > 0 or > 86_400_000)
                 throw ApiRequestException.Invalid("Live playback needs a known duration up to 24 hours.");
+            stage = "planning";
             var height = request.Quality switch { "480p" => 480, "720p" => 720, "1080p" => 1080, "auto" => 720, _ => (int?)null };
             // Resolution tiers describe the short edge for both portrait and landscape video.
             int? width = height is null ? null : metadata.Width < metadata.Height ? height : height * 16 / 9;
@@ -76,10 +74,24 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
                 MaxWidth: width, MaxHeight: maxHeight, Speed: "fast", ToneMap: metadata.Playback?.ColorTransfer is "smpte2084" or "arib-std-b67"),
                 metadata, source.SizeBytes);
             var id = Guid.NewGuid().ToString("N");
+            stage = "cache";
             Directory.CreateDirectory(Path.Combine(DirectoryPath, id));
             var session = new Session(source, metadata.DurationMs.Value, plan, id, request.Quality, clock.GetUtcNow());
             sessions[id] = session;
             return new(id, $"/api/transcodes/live/{id}/index.m3u8", session.Duration, request.Quality);
+        }
+        catch (ProcessingException error)
+        {
+            var code = FfmpegTranscode.FailureCode(error, stage);
+            logger.LogError("Live transcode trace {TraceId} media {MediaId} failed during {Stage}: {Code} {Detail}",
+                traceId, mediaId, stage, code, error.Diagnostic);
+            throw new ApiRequestException(422, code, "Video metadata could not be read.");
+        }
+        catch (ApiRequestException error)
+        {
+            logger.LogError("Live transcode trace {TraceId} media {MediaId} failed during {Stage}: {Code} {Detail}",
+                traceId, mediaId, stage, error.Code, error.Message);
+            throw;
         }
         finally { creation.Release(); }
     }
@@ -124,6 +136,12 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
         try
         {
             await session.Gate.WaitAsync(token);
+            var progress = new EncodeProgress("source", "auto");
+            void Report(EncodeProgress next)
+            {
+                progress = next;
+                Volatile.Write(ref session.Progress, next);
+            }
             try
             {
                 await session.Source.CheckAsync(database, options, token);
@@ -131,7 +149,7 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
                 if (!session.Segments.ContainsKey(index) || !File.Exists(path))
                 {
                     lock (cacheGate) if (session.Segments.TryRemove(index, out var missingBytes)) cacheBytes -= missingBytes;
-                    Volatile.Write(ref session.Progress, new("waiting", "auto"));
+                    Report(new("waiting", "auto"));
                     using var lease = await scheduler.AcquireAsync(true, token);
                     var scratch = path + ".tmp";
                     try
@@ -144,7 +162,8 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
                         var start = index * SegmentSeconds;
                         var duration = session.Seconds(index);
                         var encoder = await engine.EncodeSegmentAsync(sourcePath, scratch, session.Plan, start, duration,
-                            lease.Threads, p => Volatile.Write(ref session.Progress, p), token);
+                            lease.Threads, Report, token);
+                        Report(new("cache", encoder));
                         await session.Source.CheckAsync(database, options, token);
                         var bytes = new FileInfo(scratch).Length;
                         lock (cacheGate)
@@ -169,17 +188,27 @@ public sealed class LiveTranscodes(Database database, IndexingOptions options, M
                         }
                         Volatile.Write(ref session.Progress, new("ready", encoder, 100, Bytes: bytes));
                     }
-                    catch (ProcessingException exception)
-                    {
-                        logger.LogWarning("Live session {Id} segment {Index} failed: {Code} {Detail}", id, index, exception.Code, exception.Diagnostic);
-                        Volatile.Write(ref session.Progress, new(exception.Code, "auto"));
-                        throw new ApiRequestException(422, exception.Code, "The video could not be converted for playback.");
-                    }
                     finally { File.Delete(scratch); }
                 }
+                progress = new("cache", Volatile.Read(ref session.Progress).Encoder);
                 var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 64 * 1024, FileOptions.Asynchronous);
                 context.Response.Headers.CacheControl = "private, no-store";
                 return Results.File(stream, "video/mp2t", enableRangeProcessing: true);
+            }
+            catch (Exception error) when (error is ProcessingException or ApiRequestException or IOException or UnauthorizedAccessException)
+            {
+                var code = error switch
+                {
+                    ProcessingException processing => FfmpegTranscode.FailureCode(processing, progress.Stage),
+                    ApiRequestException api => api.Code,
+                    _ => "filesystem_unavailable"
+                };
+                logger.LogError("Live session {Id} media {MediaId} segment {Index} trace {TraceId} failed during {Stage} with {Encoder}: {Code} {Detail}",
+                    id, session.Source.Id, index, System.Diagnostics.Activity.Current?.Id ?? context.TraceIdentifier, progress.Stage, progress.Encoder, code,
+                    (error as ProcessingException)?.Diagnostic ?? (error as ApiRequestException)?.Message ?? error.GetType().Name);
+                Volatile.Write(ref session.Progress, new(code, progress.Encoder));
+                if (error is ApiRequestException) throw;
+                throw new ApiRequestException(422, code, "The video could not be converted for playback.");
             }
             finally { session.Gate.Release(); }
         }

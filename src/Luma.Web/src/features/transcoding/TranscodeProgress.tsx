@@ -68,7 +68,14 @@ export function TranscodeProgress({ job }: { job: Job }) {
       )}
       {job.state === 'completed' && job.target && <p className="break-all text-xs text-muted">{job.target}</p>}
       {job.failureCode && (
-        <p className={job.state === 'skipped' ? 'text-muted' : 'text-danger'}>{transcodeFailure(job.failureCode)}</p>
+        <p className={job.state === 'skipped' ? 'text-muted' : 'text-danger'}>
+          {transcodeFailure(job.failureCode)}
+          {job.state === 'failed' && (
+            <span className="block select-text break-all text-xs text-muted">
+              {t('app:conversion.jobId', { id: job.id })}
+            </span>
+          )}
+        </p>
       )}
     </div>
   )

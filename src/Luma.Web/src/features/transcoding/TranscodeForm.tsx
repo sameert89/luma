@@ -30,7 +30,7 @@ const defaults = (preset: Preset): Options => ({
   ...(preset === 'target' ? { targetSizeMb: 50 } : {}),
 })
 
-const failureCodes = new Set([
+export const failureCodes = new Set([
   'not_video',
   'source_unavailable',
   'already_queued',
@@ -43,6 +43,8 @@ const failureCodes = new Set([
   'not_smaller',
   'encoder_unavailable',
   'invalid_media',
+  'probe_failed',
+  'missing_mp4_index',
   'encode_failed',
   'tool_unavailable',
   'invalid_transcode',

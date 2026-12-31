@@ -49,8 +49,8 @@ public static class TranscodeEndpoints
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new ApiRequestException(503, "encoder_unavailable", "FFmpeg encoder detection timed out."); }
             catch (ProcessingException) { throw new ApiRequestException(503, "encoder_unavailable", "FFmpeg encoder detection failed."); }
         }).WithName("GetTranscodeEncoders");
-        routes.MapPost("/live/{mediaId:long}", async (long mediaId, LiveTranscodeRequest request, LiveTranscodes live, CancellationToken ct) =>
-            TypedResults.Ok(await live.CreateAsync(mediaId, request, ct))).AddEndpointFilter<SameOriginFilter>().WithName("CreateLiveTranscode");
+        routes.MapPost("/live/{mediaId:long}", async (long mediaId, LiveTranscodeRequest request, LiveTranscodes live, HttpContext context, CancellationToken ct) =>
+            TypedResults.Ok(await live.CreateAsync(mediaId, request, System.Diagnostics.Activity.Current?.Id ?? context.TraceIdentifier, ct))).AddEndpointFilter<SameOriginFilter>().WithName("CreateLiveTranscode");
         routes.MapGet("/live/{id}/index.m3u8", (string id, LiveTranscodes live, HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "private, no-store";

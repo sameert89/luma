@@ -159,9 +159,10 @@ public sealed class MediaProcessor(IndexingOptions options) : IDisposable
             var streams = doc.RootElement.GetProperty("streams").EnumerateArray().ToArray();
             var stream = streams.FirstOrDefault(x => Text(x, "codec_type") == "video");
             var audio = streams.FirstOrDefault(x => Text(x, "codec_type") == "audio");
+            if (stream.ValueKind != JsonValueKind.Object) throw new ProcessingException("invalid_media", diagnostic: "ffprobe found no video stream");
             var width = stream.GetProperty("width").GetInt32();
             var height = stream.GetProperty("height").GetInt32();
-            if (width <= 0 || height <= 0) throw new ProcessingException("invalid_media");
+            if (width <= 0 || height <= 0) throw new ProcessingException("invalid_media", diagnostic: "ffprobe reported invalid video dimensions");
             if ((long)width * height > 100_000_000) throw new ProcessingException("dimensions_exceeded");
             if (stream.TryGetProperty("side_data_list", out var sideData))
                 foreach (var side in sideData.EnumerateArray())
@@ -184,7 +185,7 @@ public sealed class MediaProcessor(IndexingOptions options) : IDisposable
             return new(width, height, duration, captured, playback);
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException)
-        { throw new ProcessingException("invalid_media"); }
+        { throw new ProcessingException("invalid_media", diagnostic: $"Incomplete ffprobe metadata ({error.GetType().Name})"); }
     }
     private static string? Text(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
@@ -203,7 +204,7 @@ public sealed class MediaProcessor(IndexingOptions options) : IDisposable
             ".mp4" or ".m4v" or ".mov" => "mov",
             ".mkv" or ".webm" => "matroska",
             ".avi" => "avi",
-            _ => throw new ProcessingException("invalid_media")
+            _ => throw new ProcessingException("invalid_media", diagnostic: "No allowed demuxer for file extension")
         };
         // Some recorders save MPEG transport streams with an MP4 suffix. Require
         // five aligned packet headers, keeping FFmpeg on an explicit demuxer.
@@ -236,7 +237,14 @@ public sealed class MediaProcessor(IndexingOptions options) : IDisposable
         {
             await Task.WhenAll(output, errors, process.WaitForExitAsync(ct));
             ct.ThrowIfCancellationRequested();
-            if (process.ExitCode != 0) throw ProcessingException.ToolFailure("invalid_media", process.ExitCode, await errors, process.StartInfo.ArgumentList);
+            if (process.ExitCode != 0)
+            {
+                var args = process.StartInfo.ArgumentList;
+                var format = args.IndexOf("-f");
+                var demuxer = format >= 0 && format + 1 < args.Count ? args[format + 1] : "auto";
+                var failure = ProcessingException.ToolFailure("invalid_media", process.ExitCode, await errors, args);
+                throw new ProcessingException(failure.Code, diagnostic: $"{Path.GetFileName(executable)} format={demuxer} {failure.Diagnostic}");
+            }
             return await output;
         }
         finally { Kill(process); await process.WaitForExitAsync(CancellationToken.None); }

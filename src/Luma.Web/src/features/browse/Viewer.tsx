@@ -86,6 +86,7 @@ export function Viewer({
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [slideshow, setSlideshow] = useState(startSlideshow)
+  const [videoActions, setVideoActions] = useState<HTMLDivElement | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [slideSeconds, setSlideSeconds] = useState(storedSlideSeconds)
@@ -265,6 +266,7 @@ export function Viewer({
               autoPlay={slideshow || continued}
               autoplayNext={autoplayNext}
               onAutoplayNextChange={setAutoplayNext}
+              videoActions={videoActions}
               optionsOpen={optionsOpen}
               onOptionsOpenChange={setOptionsOpen}
               onEnded={videoEnded}
@@ -324,13 +326,16 @@ export function Viewer({
             menuLabel={t('browse:viewer.menu')}
             className="bottom-24 phone-portrait:bottom-32"
           >
-            <IconButton
-              label={t('browse:viewer.viewOptions')}
-              className={actionButton}
-              onClick={() => setOptionsOpen(true)}
-            >
-              <Settings2 className="size-4" />
-            </IconButton>
+            <div className="flex items-center gap-2">
+              {item.mediaType === 'video' && <div className="contents" ref={setVideoActions} />}
+              <IconButton
+                label={t('browse:viewer.viewOptions')}
+                className={actionButton}
+                onClick={() => setOptionsOpen(true)}
+              >
+                <Settings2 className="size-4" />
+              </IconButton>
+            </div>
             <RenameFileAction
               mediaIds={[item.id]}
               libraryId={item.libraryId}

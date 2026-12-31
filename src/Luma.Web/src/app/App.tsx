@@ -1147,7 +1147,7 @@ export function App() {
               />
             </Suspense>
           ) : section === 'settings' ? (
-            <div className="overflow-auto scroll-py-2" data-scroll-restore>
+            <div className="overflow-auto scroll-py-2 *:mx-auto *:w-full *:max-w-5xl" data-scroll-restore>
               <div className="flex flex-wrap gap-2 border-b border-line px-5 py-4">
                 <RecycleBinSettings />
                 <QuietLink

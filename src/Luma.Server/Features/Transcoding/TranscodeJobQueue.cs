@@ -375,8 +375,8 @@ public sealed class TranscodeJobQueue(Database database, IndexingOptions indexin
         { await FinishAsync(job, "cancelled", null, null, CancellationToken.None); }
         catch (Exception error)
         {
-            var code = error switch { ApiRequestException api => api.Code, ProcessingException processing => processing.Code, IOException or UnauthorizedAccessException => "filesystem_unavailable", _ => "transcode_failed" };
-            logger.LogWarning("Transcode {Id} media {MediaId} stopped during {Stage}: {Code} {Detail}", job.Id, job.MediaId, stage, code,
+            var code = error switch { ApiRequestException api => api.Code, ProcessingException processing => FfmpegTranscode.FailureCode(processing, stage), IOException or UnauthorizedAccessException => "filesystem_unavailable", _ => "transcode_failed" };
+            logger.LogError("Transcode {Id} media {MediaId} stopped during {Stage}: {Code} {Detail}", job.Id, job.MediaId, stage, code,
                 (error as ProcessingException)?.Diagnostic ?? error.GetType().Name);
             await FinishAsync(job, "failed", code, null, CancellationToken.None);
         }

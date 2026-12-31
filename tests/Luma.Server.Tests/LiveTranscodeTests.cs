@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
 using System.Net;
 using System.Net.Http.Json;
 using Dapper;
@@ -29,7 +31,10 @@ public sealed class LiveTranscodeTests
         long id;
         await using (var db = await fixture.Database.OpenAsync(default))
             id = await db.ExecuteScalarAsync<long>("SELECT Id FROM Media WHERE FileName='clip.mkv'");
-        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing").UseSetting("Luma:Auth:TestBypass", "true")
+        var messages = new ConcurrentQueue<string>();
+        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing")
+            .ConfigureLogging(logging => logging.AddProvider(new CaptureProvider(messages)))
+            .UseSetting("Luma:Auth:TestBypass", "true")
             .UseSetting("Luma:DatabasePath", fixture.Database.Path)
             .UseSetting("Luma:Indexing:CachePath", fixture.Options.CachePath)
             .UseSetting("Luma:Indexing:Libraries:0:Id", "1")
@@ -59,9 +64,65 @@ public sealed class LiveTranscodeTests
         Assert.Equal(bytes.Length, status.CachedBytes);
         Assert.Equal(bytes, await client.GetByteArrayAsync(prefix + "/2.ts"));
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(prefix + "/3.ts")).StatusCode);
+        // A failed source check must be visible even when the player only reports a failed HLS request.
+        await File.AppendAllTextAsync(source, "changed");
+        Assert.Equal(HttpStatusCode.Conflict, (await client.GetAsync(prefix + "/0.ts")).StatusCode);
+        Assert.Equal("source_changed", (await client.GetFromJsonAsync<LiveTranscodeStatus>(prefix + "/status"))!.Progress.Stage);
+        Assert.Contains(messages, m => m.Contains($"Error Live session {session.Id} media {id} segment 0") && m.Contains("source_changed"));
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(prefix)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(session.PlaylistUrl)).StatusCode);
         Assert.False(Directory.Exists(Path.Combine(fixture.Options.CachePath, "live-transcodes", session.Id)));
         Assert.True(File.Exists(source));
+    }
+
+    [Fact]
+    public async Task Failed_probe_logs_the_tool_error_with_the_public_trace_id()
+    {
+        await using var fixture = await PipelineFixture.CreateAsync();
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root.Path, "private-video.mp4"), "invalid MP4 bytes");
+        await fixture.ScanAsync();
+        await using var db = await fixture.Database.OpenAsync(default);
+        var id = await db.ExecuteScalarAsync<long>("SELECT Id FROM Media WHERE FileName='private-video.mp4'");
+        var messages = new ConcurrentQueue<string>();
+        await using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment("Testing")
+            .ConfigureLogging(logging => logging.AddProvider(new CaptureProvider(messages)))
+            .UseSetting("Luma:Auth:TestBypass", "true")
+            .UseSetting("Luma:DatabasePath", fixture.Database.Path)
+            .UseSetting("Luma:Indexing:CachePath", fixture.Options.CachePath)
+            .UseSetting("Luma:Indexing:Libraries:0:Id", "1")
+            .UseSetting("Luma:Indexing:Libraries:0:Name", "Fixture")
+            .UseSetting("Luma:Indexing:Libraries:0:Path", fixture.Root.Path));
+        using var client = host.CreateClient();
+        var response = await client.PostAsJsonAsync($"/api/transcodes/live/{id}", new LiveTranscodeRequest());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        var problem = System.Text.Json.JsonDocument.Parse(body).RootElement;
+        Assert.Equal("missing_mp4_index", problem.GetProperty("code").GetString());
+        var trace = problem.GetProperty("traceId").GetString();
+        Assert.False(string.IsNullOrEmpty(trace));
+        Assert.DoesNotContain("private-video", body);
+        Assert.DoesNotContain("moov atom", body);
+        var log = Assert.Single(messages, m => m.StartsWith("Error ", StringComparison.Ordinal));
+        Assert.Contains(trace, log);
+        Assert.Contains("probing", log);
+        Assert.Contains("ffprobe", log);
+        Assert.Contains("format=mov exit", log);
+        Assert.Contains("moov atom not found", log);
+        Assert.DoesNotContain("private-video", log);
+    }
+
+    private sealed class CaptureProvider(ConcurrentQueue<string> messages) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) =>
+            categoryName == typeof(LiveTranscodes).FullName ? new Capture(messages) : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        public void Dispose() { }
+
+        private sealed class Capture(ConcurrentQueue<string> messages) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? error, Func<TState, Exception?, string> formatter) =>
+                messages.Enqueue($"{logLevel} {formatter(state, error)}");
+        }
     }
 }

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { components } from '../../lib/api/generated'
 import { errorMessage, request } from '../browse/api'
+import { ApiError } from '../../lib/api/client'
+import { failureCodes, transcodeFailure } from './TranscodeForm'
 import { t } from '../../lib/i18n'
 
 export type LiveQuality = 'auto' | 'original' | '1080p' | '720p' | '480p'
@@ -57,7 +59,13 @@ export function useLiveTranscode(mediaId: number, presented: boolean) {
       current.current = next
       setActive(next)
     } catch (err) {
-      if (generation.current === requestGeneration) setError(errorMessage(err))
+      if (generation.current !== requestGeneration) return
+      const problem = err instanceof ApiError ? err.problem : undefined
+      const reason =
+        problem && failureCodes.has(problem.code) && problem.code !== 'invalid_request'
+          ? transcodeFailure(problem.code)
+          : errorMessage(err)
+      setError(problem?.traceId ? reason + ' ' + t('browse:liveTranscode.traceId', { id: problem.traceId }) : reason)
     } finally {
       if (generation.current === requestGeneration) setPending(false)
     }
@@ -89,7 +97,9 @@ export function useLiveTranscode(mediaId: number, presented: boolean) {
       clearTimeout(timer)
     }
   }, [sessionId])
-  return { session, pending, error, status, start, stop }
+  const stage = status?.id === sessionId ? status?.progress.stage : undefined
+  const segmentError = stage && failureCodes.has(stage) ? transcodeFailure(stage) : ''
+  return { session, pending, error, status, segmentError, start, stop }
 }
 
 // Safari can consume HLS directly; other browsers use Media Source Extensions.

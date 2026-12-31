@@ -99,6 +99,19 @@ test('previews distinct light and dark themes and scrolls settings clear of navi
   await page.getByRole('button', { name: 'User profile', exact: true }).click()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const settings = page.getByRole('region', { name: 'Theme settings' })
+  const left = (selector: string) =>
+    page
+      .locator(selector)
+      .evaluate(node => node.getBoundingClientRect().left + parseFloat(getComputedStyle(node).paddingLeft))
+  const contentLeft = await settings.getByRole('heading').evaluate(node => node.getBoundingClientRect().left)
+  for (const selector of [
+    '#settings-general > h2',
+    '#settings-gallery > h2',
+    '#settings-flick > p',
+    '#settings-panels > h2',
+  ]) {
+    expect(await left(selector)).toBeCloseTo(contentLeft, 0)
+  }
   for (const [name, theme] of [
     ['White', 'light'],
     ['Red & white', 'crimson'],

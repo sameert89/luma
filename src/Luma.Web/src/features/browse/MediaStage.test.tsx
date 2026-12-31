@@ -968,12 +968,10 @@ it('loops the current viewer video, persists the choice, and does not change Fli
   const ended = vi.fn()
   const clip = { ...image, mediaType: 'video' }
   const { container, rerender, unmount } = render(
-    <MediaStage item={clip} autoplayNext onEnded={ended} onNavigate={vi.fn()} />,
+    <MediaStage videoActions={document.body} item={clip} autoplayNext onEnded={ended} onNavigate={vi.fn()} />,
   )
   try {
     const player = container.querySelector('video')!
-    expect(screen.queryByRole('button', { name: 'Loop video' })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'More options' }))
     const toggle = screen.getByRole('button', { name: 'Loop video' })
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(toggle)
@@ -988,9 +986,10 @@ it('loops the current viewer video, persists the choice, and does not change Fli
     expect(reopened.container.querySelector('video')!.loop).toBe(false)
     expect(screen.queryByRole('button', { name: 'Loop video' })).not.toBeInTheDocument()
     reopened.unmount()
-    const viewer = render(<MediaStage item={clip} autoplayNext onEnded={ended} onNavigate={vi.fn()} />)
+    const viewer = render(
+      <MediaStage videoActions={document.body} item={clip} autoplayNext onEnded={ended} onNavigate={vi.fn()} />,
+    )
     expect(viewer.container.querySelector('video')!.loop).toBe(true)
-    await userEvent.click(screen.getByRole('button', { name: 'More options' }))
     await userEvent.click(screen.getByRole('button', { name: 'Loop video' }))
     expect(viewer.container.querySelector('video')!.loop).toBe(false)
     fireEvent.ended(viewer.container.querySelector('video')!)
@@ -1003,7 +1002,7 @@ it('loops the current viewer video, persists the choice, and does not change Fli
 
 it('rotates the same video element in quarter turns, swapping viewport dimensions and resetting for the next file', () => {
   const clip = { ...image, mediaType: 'video' }
-  const { container, rerender } = render(<MediaStage item={clip} optionsOpen onNavigate={vi.fn()} />)
+  const { container, rerender } = render(<MediaStage item={clip} videoActions={document.body} onNavigate={vi.fn()} />)
   const player = container.querySelector('video')!
   const rotate = screen.getByRole('button', { name: 'Rotate video 90°' })
   player.currentTime = 12
@@ -1085,6 +1084,39 @@ it('starts an explicit live conversion after playback failure and closes it when
       ),
     )
     expect(container.querySelector('video')).toHaveAttribute('src', '/api/media/2/original')
+  } finally {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  }
+})
+
+it('shows the probe failure and matching server request ID in the playback dialog', async () => {
+  const user = userEvent.setup()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            code: 'missing_mp4_index',
+            title: 'Video metadata could not be read.',
+            traceId: 'trace-123',
+          }),
+          { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+    ),
+  )
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably')
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  try {
+    const item = { ...image, mediaType: 'video' }
+    const { container } = render(<MediaStage item={item} onNavigate={vi.fn()} />)
+    fireEvent.error(container.querySelector('video')!)
+
+    await user.click(screen.getByRole('button', { name: 'Play now (transcode)' }))
+    expect(await screen.findByText(/Request ID trace-123/)).toHaveTextContent('MP4 index (moov)')
   } finally {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()

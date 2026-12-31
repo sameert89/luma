@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom'
+import { actionButton } from './MediaActions'
 import { TranscodeAction, TranscodeForm } from '../transcoding/TranscodeForm'
 import { t } from '../../lib/i18n'
 import { containWheelZoom, zoomPan, type ZoomPoint } from '../../lib/zoom'
@@ -74,6 +76,7 @@ export function MediaStage({
   autoPlay = false,
   autoplayNext,
   direction = 'next',
+  videoActions,
   optionsOpen: controlledOptionsOpen,
   onOptionsOpenChange,
   onEnded,
@@ -101,6 +104,7 @@ export function MediaStage({
   autoPlay?: boolean
   autoplayNext?: boolean
   direction?: 'next' | 'previous'
+  videoActions?: HTMLElement | null
   optionsOpen?: boolean
   onOptionsOpenChange?: (open: boolean) => void
   onEnded?: () => void
@@ -1228,10 +1232,15 @@ export function MediaStage({
           portalContainer={isFullscreen ? (host.current ?? undefined) : undefined}
         >
           <div className="grid min-w-0 grid-cols-1 gap-3 p-5 text-sm">
-            <p role="status" className="break-words">
+            <p role="status" className="select-text [overflow-wrap:anywhere]">
               {live.pending
                 ? t('browse:liveTranscode.starting')
-                : live.error || failure || t('browse:liveTranscode.incompatible')}
+                : live.error || (liveFailed && live.segmentError) || failure || t('browse:liveTranscode.incompatible')}
+              {liveFailed && liveSession && (
+                <span className="block text-xs text-muted">
+                  {t('browse:liveTranscode.sessionId', { id: liveSession.session.id })}
+                </span>
+              )}
             </p>
             <Button disabled={live.pending} onClick={() => startLive()}>
               {t('browse:liveTranscode.playNow')}
@@ -1262,6 +1271,25 @@ export function MediaStage({
           </p>
         )
       )}
+      {isVideo &&
+        !reels &&
+        videoActions &&
+        createPortal(
+          <>
+            <IconButton
+              className={actionButton}
+              label={t('browse:videoControls.loopVideo')}
+              aria-pressed={viewerLoop}
+              onClick={toggleLoop}
+            >
+              <Repeat className={`size-4 ${viewerLoop ? 'text-accent' : ''}`} />
+            </IconButton>
+            <IconButton className={actionButton} label={t('browse:videoControls.rotateVideo')} onClick={rotateVideo}>
+              <RotateCw className="size-4" />
+            </IconButton>
+          </>,
+          videoActions,
+        )}
       <Modal
         open={optionsOpen}
         onOpenChange={setOptionsOpen}
@@ -1369,18 +1397,6 @@ export function MediaStage({
                       </QuietButton>
                     </>
                   )}
-                </>
-              )}
-              {isVideo && !reels && (
-                <>
-                  <QuietButton aria-pressed={viewerLoop} onClick={toggleLoop}>
-                    <Repeat className={`size-4 ${viewerLoop ? 'text-accent' : ''}`} />
-                    {t('browse:videoControls.loopVideo')}
-                  </QuietButton>
-                  <QuietButton onClick={rotateVideo}>
-                    <RotateCw className="size-4" />
-                    {t('browse:videoControls.rotateVideo')}
-                  </QuietButton>
                 </>
               )}
               {reels && onOpenViewer && (

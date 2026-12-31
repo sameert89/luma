@@ -11,6 +11,14 @@ public sealed record EncodeResult(string Encoder, long Bytes, MediaMetadata Meta
 
 public sealed class FfmpegTranscode(IndexingOptions indexing, MediaProcessor processor, EncoderCapabilities capabilities)
 {
+    internal static string FailureCode(ProcessingException error, string stage)
+    {
+        if (error.Code != "invalid_media") return error.Code;
+        if (stage.StartsWith("validating", StringComparison.Ordinal)) return "invalid_transcode";
+        if (error.Diagnostic?.Contains("moov atom not found", StringComparison.OrdinalIgnoreCase) == true) return "missing_mp4_index";
+        return stage == "probing" ? "probe_failed" : error.Code;
+    }
+
     public async Task<EncodeResult> EncodeAsync(string source, string temporaryOutput, MediaMetadata metadata, TranscodePlan plan,
         int threads, Action<EncodeProgress> progress, CancellationToken ct)
     {
@@ -76,6 +84,7 @@ public sealed class FfmpegTranscode(IndexingOptions indexing, MediaProcessor pro
                 progress(new("encoding", encoder.Name));
                 await RunAsync(indexing.FfmpegPath, TranscodePlanner.Arguments(source, output, plan, encoder, threads, start, duration),
                     (long)(duration * 1000), encoder.Name, progress, ct);
+                progress(new("validating", encoder.Name));
                 if (!File.Exists(output) || new FileInfo(output).Length == 0) throw new ProcessingException("invalid_transcode");
                 await MediaProcessor.RunAsync(indexing.FfmpegPath, ["-v", "error", "-xerror", "-nostdin", "-threads", "1",
                     "-protocol_whitelist", "file,pipe", "-f", "mpegts", "-i", output, "-map", "0:v:0", "-frames:v", "1", "-f", "null", "-"], ct);
