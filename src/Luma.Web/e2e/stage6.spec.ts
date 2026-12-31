@@ -157,8 +157,13 @@ test('scoped reels bound media, auto-scroll, stop inactive playback and restore 
   await reels.getByRole('button', { name: 'Auto-scroll' }).click()
   await reels.getByRole('button', { name: 'Next', exact: true }).click()
   await expect.poll(() => old!.evaluate(v => v.paused)).toBe(true)
+  const playback = page.getByRole('dialog', { name: 'Video playback' })
+  await expect(playback.getByRole('status')).toContainText('copy its stream URL')
+  await expect(playback.getByRole('button', { name: 'Play now (transcode)' })).toBeInViewport()
+  await expect(playback.getByRole('button', { name: 'Copy stream URL' })).toBeInViewport()
+  await playback.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(playback).toBeHidden()
   await expect(reels.locator('[data-reel-state="current"] video')).toHaveCount(1)
-  await expect(reels.getByRole('status')).toContainText('copy its stream URL')
   expect(
     await reels.locator('[data-reel-state="current"] img, [data-reel-state="current"] video').count(),
   ).toBeLessThanOrEqual(1)
