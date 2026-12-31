@@ -4229,6 +4229,252 @@
         }
       }
     },
+    "/api/transcodes/settings": {
+      "get": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "GetTranscodingSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscodingSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "SetTranscodingSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscodingSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/transcodes/resources": {
+      "get": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "GetTranscodingResources",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscodeResources"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transcodes/encoders/{codec}": {
+      "get": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "GetTranscodeEncoders",
+        "parameters": [
+          {
+            "name": "codec",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EncoderCapability"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transcodes/live/{mediaId}": {
+      "post": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "CreateLiveTranscode",
+        "parameters": [
+          {
+            "name": "mediaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiveTranscodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveTranscodeSession"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transcodes/live/{id}/index.m3u8": {
+      "get": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "GetLiveTranscodePlaylist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/transcodes/live/{id}/{index}.ts": {
+      "get": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "GetLiveTranscodeSegment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "206": {
+            "description": "Partial Content"
+          }
+        }
+      }
+    },
+    "/api/transcodes/live/{id}/status": {
+      "get": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "GetLiveTranscodeStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveTranscodeStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transcodes/live/{id}": {
+      "delete": {
+        "tags": [
+          "Luma.Server"
+        ],
+        "operationId": "CloseLiveTranscode",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/files/storage-check": {
       "post": {
         "tags": [
@@ -5737,6 +5983,69 @@
           }
         }
       },
+      "EncodeProgress": {
+        "required": [
+          "stage",
+          "encoder"
+        ],
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string"
+          },
+          "encoder": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "fps": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "speed": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "etaSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          }
+        }
+      },
+      "EncoderCapability": {
+        "required": [
+          "name",
+          "codec",
+          "hardware"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "codec": {
+            "type": "string"
+          },
+          "hardware": {
+            "type": "boolean"
+          },
+          "device": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "FileCapabilities": {
         "required": [
           "accessConfigured",
@@ -6422,6 +6731,68 @@
           "metadataMode": {
             "type": "string",
             "default": "embedded"
+          }
+        }
+      },
+      "LiveTranscodeRequest": {
+        "type": "object",
+        "properties": {
+          "quality": {
+            "type": "string",
+            "default": "auto"
+          },
+          "encoder": {
+            "type": "string",
+            "default": "auto"
+          }
+        }
+      },
+      "LiveTranscodeSession": {
+        "required": [
+          "id",
+          "playlistUrl",
+          "durationMs",
+          "quality"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "playlistUrl": {
+            "type": "string"
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "quality": {
+            "type": "string"
+          }
+        }
+      },
+      "LiveTranscodeStatus": {
+        "required": [
+          "id",
+          "progress",
+          "cachedSegments",
+          "cachedBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/EncodeProgress"
+          },
+          "cachedSegments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cachedBytes": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -7469,6 +7840,88 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "TranscodeResources": {
+        "required": [
+          "running",
+          "liveRunning",
+          "waiting",
+          "liveWaiting",
+          "cpuPercent",
+          "settings"
+        ],
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "liveRunning": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "liveWaiting": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cpuPercent": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "settings": {
+            "$ref": "#/components/schemas/TranscodeResourceSettings"
+          }
+        }
+      },
+      "TranscodeResourceSettings": {
+        "type": "object",
+        "properties": {
+          "automatic": {
+            "type": "boolean",
+            "default": true
+          },
+          "maxParallel": {
+            "type": "integer",
+            "format": "int32",
+            "default": 2
+          },
+          "cpuTargetPercent": {
+            "type": "integer",
+            "format": "int32",
+            "default": 75
+          },
+          "threadsPerEncode": {
+            "type": "integer",
+            "format": "int32",
+            "default": 2
+          }
+        }
+      },
+      "TranscodingSettings": {
+        "required": [
+          "resources"
+        ],
+        "type": "object",
+        "properties": {
+          "resources": {
+            "$ref": "#/components/schemas/TranscodeResourceSettings"
+          },
+          "liveCacheGb": {
+            "type": "integer",
+            "format": "int32",
+            "default": 10
+          },
+          "liveIdleMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "default": 10
           }
         }
       },

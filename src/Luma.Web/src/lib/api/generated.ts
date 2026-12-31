@@ -1152,6 +1152,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/transcodes/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTranscodingSettings"];
+        put: operations["SetTranscodingSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTranscodingResources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/encoders/{codec}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTranscodeEncoders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/live/{mediaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CreateLiveTranscode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/live/{id}/index.m3u8": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLiveTranscodePlaylist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/live/{id}/{index}.ts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLiveTranscodeSegment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/live/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLiveTranscodeStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/live/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["CloseLiveTranscode"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files/storage-check": {
         parameters: {
             query?: never;
@@ -1793,6 +1921,26 @@ export interface components {
             /** Format: int64 */
             skipped: number;
         };
+        EncodeProgress: {
+            stage: string;
+            encoder: string;
+            /** Format: double */
+            percent?: number | null;
+            /** Format: double */
+            fps?: number | null;
+            /** Format: double */
+            speed?: number | null;
+            /** Format: int64 */
+            bytes?: number | null;
+            /** Format: int64 */
+            etaSeconds?: number | null;
+        };
+        EncoderCapability: {
+            name: string;
+            codec: string;
+            hardware: boolean;
+            device?: string | null;
+        };
         FileCapabilities: {
             accessConfigured: boolean;
             libraries: components["schemas"]["FileCapability"][];
@@ -2005,6 +2153,27 @@ export interface components {
             coverImages?: components["schemas"]["CoverImage"][] | null;
             /** @default embedded */
             metadataMode: string;
+        };
+        LiveTranscodeRequest: {
+            /** @default auto */
+            quality: string;
+            /** @default auto */
+            encoder: string;
+        };
+        LiveTranscodeSession: {
+            id: string;
+            playlistUrl: string;
+            /** Format: int64 */
+            durationMs: number;
+            quality: string;
+        };
+        LiveTranscodeStatus: {
+            id: string;
+            progress: components["schemas"]["EncodeProgress"];
+            /** Format: int32 */
+            cachedSegments: number;
+            /** Format: int64 */
+            cachedBytes: number;
         };
         MediaNeighbors: {
             previous: components["schemas"]["MediaSummary"] | null;
@@ -2322,6 +2491,51 @@ export interface components {
             /** Format: int64 */
             id: number;
             name: string;
+        };
+        TranscodeResources: {
+            /** Format: int32 */
+            running: number;
+            /** Format: int32 */
+            liveRunning: number;
+            /** Format: int32 */
+            waiting: number;
+            /** Format: int32 */
+            liveWaiting: number;
+            /** Format: double */
+            cpuPercent: number | null;
+            settings: components["schemas"]["TranscodeResourceSettings"];
+        };
+        TranscodeResourceSettings: {
+            /** @default true */
+            automatic: boolean;
+            /**
+             * Format: int32
+             * @default 2
+             */
+            maxParallel: number;
+            /**
+             * Format: int32
+             * @default 75
+             */
+            cpuTargetPercent: number;
+            /**
+             * Format: int32
+             * @default 2
+             */
+            threadsPerEncode: number;
+        };
+        TranscodingSettings: {
+            resources: components["schemas"]["TranscodeResourceSettings"];
+            /**
+             * Format: int32
+             * @default 10
+             */
+            liveCacheGb: number;
+            /**
+             * Format: int32
+             * @default 10
+             */
+            liveIdleMinutes: number;
         };
         UiConfigurationResponse: {
             applications: components["schemas"]["ApplicationFlags"];
@@ -4743,6 +4957,206 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SearchSuggestion"][];
                 };
+            };
+        };
+    };
+    GetTranscodingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodingSettings"];
+                };
+            };
+        };
+    };
+    SetTranscodingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscodingSettings"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GetTranscodingResources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodeResources"];
+                };
+            };
+        };
+    };
+    GetTranscodeEncoders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                codec: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncoderCapability"][];
+                };
+            };
+        };
+    };
+    CreateLiveTranscode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiveTranscodeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveTranscodeSession"];
+                };
+            };
+        };
+    };
+    GetLiveTranscodePlaylist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GetLiveTranscodeSegment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Partial Content */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GetLiveTranscodeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveTranscodeStatus"];
+                };
+            };
+        };
+    };
+    CloseLiveTranscode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

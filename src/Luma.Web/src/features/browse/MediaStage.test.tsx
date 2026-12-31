@@ -1039,3 +1039,50 @@ it('creates a temporary external link instead of copying the authenticated origi
     vi.restoreAllMocks()
   }
 })
+
+it('starts an explicit live conversion after playback failure and closes it when navigating away', async () => {
+  const user = userEvent.setup()
+  const created = {
+    id: 'session1',
+    playlistUrl: '/api/transcodes/live/session1/index.m3u8',
+    durationMs: 60000,
+    quality: 'auto',
+  }
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/transcodes/live/1' && init?.method === 'POST') return new Response(JSON.stringify(created))
+    if (url.endsWith('/status'))
+      return new Response(
+        JSON.stringify({
+          id: 'session1',
+          progress: { stage: 'ready', encoder: 'libx264' },
+          cachedSegments: 1,
+          cachedBytes: 1024,
+        }),
+      )
+    return new Response(null, { status: 204 })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably')
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  try {
+    const item = { ...image, mediaType: 'video' }
+    const { container, rerender } = render(<MediaStage item={item} onNavigate={vi.fn()} />)
+    fireEvent.error(container.querySelector('video')!)
+    await user.click(screen.getByRole('button', { name: 'Play now (transcode)' }))
+    await waitFor(() => expect(container.querySelector('video')).toHaveAttribute('src', created.playlistUrl))
+    expect(fetchMock).toHaveBeenCalledWith('/api/transcodes/live/1', expect.objectContaining({ method: 'POST' }))
+    rerender(<MediaStage item={{ ...item, id: 2 }} onNavigate={vi.fn()} />)
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/transcodes/live/session1',
+        expect.objectContaining({ method: 'DELETE' }),
+      ),
+    )
+    expect(container.querySelector('video')).toHaveAttribute('src', '/api/media/2/original')
+  } finally {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  }
+})

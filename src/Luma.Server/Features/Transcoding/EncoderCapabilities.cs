@@ -47,7 +47,11 @@ public sealed class EncoderCapabilities(IndexingOptions options, MediaProcessor 
         }
         foreach (var name in codec switch
         {
-            "h264" => new[] { "libx264" }, "hevc" => ["libx265"], "av1" => ["libsvtav1", "libaom-av1"], "vp9" => ["libvpx-vp9"], _ => []
+            "h264" => new[] { "libx264" },
+            "hevc" => ["libx265"],
+            "av1" => ["libsvtav1", "libaom-av1"],
+            "vp9" => ["libvpx-vp9"],
+            _ => []
         }) yield return new(name, codec, false);
     }
 

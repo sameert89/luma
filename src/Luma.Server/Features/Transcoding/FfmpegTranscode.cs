@@ -59,6 +59,40 @@ public sealed class FfmpegTranscode(IndexingOptions indexing, MediaProcessor pro
         throw failure ?? new ProcessingException("encoder_unavailable");
     }
 
+    internal async Task<string> EncodeSegmentAsync(string source, string output, TranscodePlan plan, double start, double duration,
+        int threads, Action<EncodeProgress> progress, CancellationToken ct)
+    {
+        // Each requested time range starts at a decoded frame, not an arbitrary compressed
+        // keyframe. Re-encode video so every segment is independently seekable.
+        plan = plan with { CopyVideo = false, CopyAudio = false };
+        var choices = (await capabilities.ForCodecAsync("h264", ct))
+            .Where(c => plan.Encoder switch { "auto" => true, "hardware" => c.Hardware, "software" => !c.Hardware, _ => c.Name == plan.Encoder }).ToArray();
+        if (choices.Length == 0) throw new ProcessingException("encoder_unavailable");
+        ProcessingException? failure = null;
+        foreach (var encoder in choices)
+        {
+            try
+            {
+                progress(new("encoding", encoder.Name));
+                await RunAsync(indexing.FfmpegPath, TranscodePlanner.Arguments(source, output, plan, encoder, threads, start, duration),
+                    (long)(duration * 1000), encoder.Name, progress, ct);
+                if (!File.Exists(output) || new FileInfo(output).Length == 0) throw new ProcessingException("invalid_transcode");
+                await MediaProcessor.RunAsync(indexing.FfmpegPath, ["-v", "error", "-xerror", "-nostdin", "-threads", "1",
+                    "-protocol_whitelist", "file,pipe", "-f", "mpegts", "-i", output, "-map", "0:v:0", "-frames:v", "1", "-f", "null", "-"], ct);
+                return encoder.Name;
+            }
+            catch (ProcessingException exception)
+            {
+                failure = exception;
+                File.Delete(output);
+                if (plan.Encoder != "auto" || !encoder.Hardware) throw;
+                progress(new("fallback", encoder.Name));
+            }
+            catch { File.Delete(output); throw; }
+        }
+        throw failure ?? new ProcessingException("encoder_unavailable");
+    }
+
     internal async Task<MediaMetadata> ValidateAsync(string path, MediaMetadata source, TranscodePlan plan, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -89,10 +123,16 @@ public sealed class FfmpegTranscode(IndexingOptions indexing, MediaProcessor pro
     internal static async Task RunAsync(string executable, IEnumerable<string> arguments, long? durationMs, string encoder,
         Action<EncodeProgress> report, CancellationToken ct)
     {
-        using var process = new Process { StartInfo = new ProcessStartInfo(executable)
+        using var process = new Process
         {
-            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true
-        }};
+            StartInfo = new ProcessStartInfo(executable)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            }
+        };
         foreach (var argument in arguments) process.StartInfo.ArgumentList.Add(argument);
         try { process.Start(); }
         catch (System.ComponentModel.Win32Exception) { throw new ProcessingException("tool_unavailable", true); }

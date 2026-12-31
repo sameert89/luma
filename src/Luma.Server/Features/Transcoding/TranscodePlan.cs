@@ -86,11 +86,12 @@ public static class TranscodePlanner
             options.Encoder, copyVideo, copyAudio, estimated);
     }
 
-    internal static List<string> Arguments(string source, string destination, TranscodePlan plan, EncoderCapability? encoder, int threads)
+    internal static List<string> Arguments(string source, string destination, TranscodePlan plan, EncoderCapability? encoder, int threads, double? segmentStart = null, double? segmentDuration = null)
     {
         List<string> args = ["-hide_banner", "-loglevel", "error", "-nostdin", "-n", "-xerror", "-max_alloc", "268435456",
             "-filter_threads", threads.ToString(CultureInfo.InvariantCulture), "-threads", threads.ToString(CultureInfo.InvariantCulture)];
         if (encoder?.Device is { } device) args.AddRange(["-vaapi_device", device]);
+        if (segmentStart is { } start) args.AddRange(["-ss", start.ToString("F3", CultureInfo.InvariantCulture)]);
         args.AddRange(["-protocol_whitelist", "file,pipe", "-f", MediaProcessor.VideoDemuxer(source), "-i", source,
             "-map", "0:V:0", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", plan.PreserveMetadata ? "0" : "-1"]);
         args.AddRange(VideoArguments(plan, encoder, threads));
@@ -100,6 +101,12 @@ public static class TranscodePlanner
         {
             args.AddRange(["-c:a", plan.AudioCodec == "opus" ? "libopus" : "aac", "-b:a", $"{plan.AudioBitrateKbps}k"]);
             if (plan.AudioChannels is { } channels) args.AddRange(["-ac", channels.ToString(CultureInfo.InvariantCulture)]);
+        }
+        if (segmentDuration is { } duration)
+        {
+            args.AddRange(["-t", duration.ToString("F3", CultureInfo.InvariantCulture), "-output_ts_offset", segmentStart!.Value.ToString("F3", CultureInfo.InvariantCulture),
+                "-muxdelay", "0", "-muxpreload", "0", "-progress", "pipe:1", "-stats_period", "1", "-nostats", "-f", "mpegts", destination]);
+            return args;
         }
         if (plan.Container == "mp4") args.AddRange(["-movflags", "+faststart"]);
         if (plan.VideoCodec == "hevc" && plan.Container == "mp4") args.AddRange(["-tag:v", "hvc1"]);

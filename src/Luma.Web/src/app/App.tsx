@@ -1,5 +1,6 @@
 import { Administration } from '../features/auth/Auth'
 import { StreamLinkSettings } from '../features/transcoding/StreamLinkSettings'
+import { TranscodeSettings } from '../features/transcoding/TranscodeSettings'
 import { flickFilters } from '../features/browse/flickFilters'
 import { bytes } from '../features/storage/chart'
 import { startUploadRecovery } from '../features/uploads/uploadQueue'
@@ -1180,6 +1181,7 @@ export function App() {
                 </h2>
                 <AlbumCoverSettings />
                 <StreamLinkSettings />
+                <TranscodeSettings />
                 <SettingsSection
                   title={t('app:app.randomMediaURL')}
                   description={t('app:app.generateAReusableRandomMediaLinkUsingYourGallery')}

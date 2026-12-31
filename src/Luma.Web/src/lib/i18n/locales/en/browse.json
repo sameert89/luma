@@ -1,4 +1,22 @@
 {
+  "liveTranscode": {
+    "incompatible": "This video may not play in your browser.",
+    "playNow": "Play now (transcode)",
+    "starting": "Starting live conversion…",
+    "failed": "Live conversion could not play this video.",
+    "unsupported": "This browser does not support HLS playback.",
+    "stop": "Return to original video",
+    "quality": "Playback quality",
+    "status_one": "{{encoder}} · {{count}} cached segment",
+    "status_other": "{{encoder}} · {{count}} cached segments",
+    "qualityOptions": {
+      "auto": "Auto (720p)",
+      "original": "Original resolution",
+      "1080p": "1080p",
+      "720p": "720p",
+      "480p": "480p"
+    }
+  },
   "compatibility": {
     "title": "This video may need conversion",
     "container": "This browser reports no support for the {{format}} container.",

@@ -30,6 +30,8 @@ import { ReelsSeek, ViewerVideoControls, formatTime } from './VideoControls'
 import { errorMessage, isGif, originalStandsIn, request, type Media } from './api'
 import type { components } from '../../lib/api/generated'
 import { CaptionControls, useCaptions } from './useCaptions'
+import { compatibilityIssue } from '../transcoding/compatibility'
+import { attachLiveVideo, useLiveTranscode, type LiveQuality } from '../transcoding/useLiveTranscode'
 
 const loopKey = 'luma-video-loop'
 const fillKeys = { viewer: 'luma-viewer-fill', reels: 'luma-reels-fill' }
@@ -194,6 +196,18 @@ export function MediaStage({
   const [skip, setSkip] = useState<{ forward: boolean; key: number } | null>(null)
   const [flash, setFlash] = useState<{ playing: boolean; key: number } | null>(null)
   const isVideo = item.mediaType === 'video'
+  const live = useLiveTranscode(item.id, presented)
+  const [videoFailed, setVideoFailed] = useState(false)
+  const requiresTranscode = isVideo && (videoFailed || !!compatibilityIssue(item))
+  const liveSession = live.session
+  function startLive(quality: LiveQuality = 'auto') {
+    const position = video.current?.currentTime || watch.resume || 0
+    setFailure('')
+    setFrameReadyId(null)
+    video.current?.pause()
+    setOptionsOpen(false)
+    void live.start(quality, position)
+  }
   const captions = useCaptions(item.id, isVideo)
   // Zoom, pan and rotate belong to the viewer. In Reels a photo or GIF keeps Reels' own
   // gestures (double tap likes, swipes move on) instead of picture controls.
@@ -240,6 +254,7 @@ export function MediaStage({
     setPan({ x: 0, y: 0 })
     setOriginalId(null)
     setFailure('')
+    setVideoFailed(false)
     setStreamLink(null)
     setLinkPending(false)
     setPlaying(false)
@@ -565,19 +580,24 @@ export function MediaStage({
       player.volume = volume
       player.playbackRate = rate
     }
-    if (player && !player.getAttribute('src')) player.src = originalUrl
+    const detach =
+      player && liveSession
+        ? attachLiveVideo(player, liveSession, setFailure, () => !playbackSuspended.current)
+        : undefined
+    if (player && !liveSession && !player.getAttribute('src')) player.src = originalUrl
     return () => {
+      detach?.()
       if (player) {
         player.pause()
         player.removeAttribute('src')
         player.load()
       }
     }
-  }, [reels, originalUrl])
+  }, [reels, originalUrl, liveSession])
   useEffect(() => {
     const player = video.current
     let disposed = false
-    if ((reels || autoPlayRef.current) && player && !playbackSuspended.current)
+    if (!liveSession && (reels || autoPlayRef.current) && player && !playbackSuspended.current)
       void player
         .play()
         .then(() => {
@@ -606,7 +626,7 @@ export function MediaStage({
     return () => {
       disposed = true
     }
-  }, [reels, originalUrl, preparing])
+  }, [reels, originalUrl, preparing, liveSession])
   useEffect(() => {
     // Starting a slideshow on a paused video starts it; later items autoplay on load.
     if (autoPlay && video.current?.paused && !playbackSuspended.current) void video.current.play().catch(() => {})
@@ -886,7 +906,7 @@ export function MediaStage({
               data-direction={direction}
               aria-label={item.fileName}
               ref={video}
-              src={originalUrl}
+              src={liveSession ? undefined : originalUrl}
               poster={!reels && item.preview.status === 'ready' ? item.preview.url : undefined}
               playsInline
               loop={videoLoops}
@@ -934,7 +954,14 @@ export function MediaStage({
               onError={() => {
                 ready()
                 if (!preparing) playbackFailed.current?.()
-                setFailure(t('browse:mediaStage.thisVideoCouldNotPlayCopyItsStreamURL'))
+                setVideoFailed(true)
+                setFailure(
+                  t(
+                    liveSession
+                      ? 'browse:liveTranscode.failed'
+                      : 'browse:mediaStage.thisVideoCouldNotPlayCopyItsStreamURL',
+                  ),
+                )
               }}
               className={`pointer-events-none h-full w-full max-w-none shrink-0 ${reels && !frameReady ? 'opacity-0' : ''} ${displayFill ? 'object-cover' : 'object-contain'}`}
               style={
@@ -1142,19 +1169,38 @@ export function MediaStage({
         )}
         {/* Reels has no chrome to carry a small status strip: a failed item must stay
           legible against the full-bleed black stage, not read as an unresponsive one. */}
-        {failure && reels && (
-          <p
-            role="status"
-            className="pointer-events-none absolute inset-x-6 top-1/2 -translate-y-1/2 rounded-2xl bg-canvas/90 p-4 text-center text-sm text-ink"
+        {(failure || live.error || (requiresTranscode && !liveSession) || live.pending) && reels && (
+          <div
+            className="absolute inset-x-6 top-1/2 z-10 -translate-y-1/2 space-y-2 rounded-2xl bg-canvas/90 p-4 text-center text-sm text-ink"
+            onPointerDown={event => event.stopPropagation()}
+            onPointerUp={event => event.stopPropagation()}
           >
-            {failure}
-          </p>
+            <p role="status">
+              {live.pending
+                ? t('browse:liveTranscode.starting')
+                : live.error || failure || t('browse:liveTranscode.incompatible')}
+            </p>
+            {requiresTranscode && !liveSession && (
+              <Button disabled={live.pending} onClick={() => startLive()}>
+                {t('browse:liveTranscode.playNow')}
+              </Button>
+            )}
+          </div>
         )}
       </div>
-      {failure && !reels && (
-        <p role="status" className="bg-canvas px-3 py-2 text-sm text-ink">
-          {failure}
-        </p>
+      {(failure || live.error || (requiresTranscode && !liveSession) || live.pending) && !reels && (
+        <div className="flex flex-wrap items-center gap-2 bg-canvas px-3 py-2 text-sm text-ink">
+          <p role="status" className="flex-1">
+            {live.pending
+              ? t('browse:liveTranscode.starting')
+              : live.error || failure || t('browse:liveTranscode.incompatible')}
+          </p>
+          {requiresTranscode && !liveSession && (
+            <Button disabled={live.pending} onClick={() => startLive()}>
+              {t('browse:liveTranscode.playNow')}
+            </Button>
+          )}
+        </div>
       )}
       <Modal
         open={optionsOpen}
@@ -1167,6 +1213,28 @@ export function MediaStage({
           label + control stack stretched every pill beside them to the same height. */}
         {isVideo && (
           <div className="grid gap-4 px-5 pt-5 sm:grid-cols-2">
+            {liveSession && (
+              <Field label={t('browse:liveTranscode.quality')}>
+                <Select
+                  value={liveSession.session.quality}
+                  onChange={event => startLive(event.target.value as LiveQuality)}
+                >
+                  {(['auto', 'original', '1080p', '720p', '480p'] as const).map(quality => (
+                    <option key={quality} value={quality}>
+                      {t(`browse:liveTranscode.qualityOptions.${quality}`)}
+                    </option>
+                  ))}
+                </Select>
+                {live.status && (
+                  <p className="text-xs text-muted">
+                    {t('browse:liveTranscode.status', {
+                      encoder: live.status.progress.encoder,
+                      count: live.status.cachedSegments,
+                    })}
+                  </p>
+                )}
+              </Field>
+            )}
             {reels && (
               <Field label={t('browse:mediaStage.volume2')}>
                 <Range
@@ -1290,6 +1358,21 @@ export function MediaStage({
             <Download className="size-4" />
             {t('browse:mediaStage.download')}
           </QuietLink>
+          {isVideo &&
+            (liveSession ? (
+              <QuietButton
+                onClick={() => {
+                  live.stop()
+                  setOptionsOpen(false)
+                }}
+              >
+                {t('browse:liveTranscode.stop')}
+              </QuietButton>
+            ) : (
+              <QuietButton disabled={live.pending} onClick={() => startLive()}>
+                {t('browse:liveTranscode.playNow')}
+              </QuietButton>
+            ))}
           {isVideo && (
             <QuietButton disabled={linkPending} onClick={() => void copyStreamLink()}>
               {t('browse:mediaStage.copyStreamURL')}

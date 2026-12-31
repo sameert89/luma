@@ -102,6 +102,23 @@ that the browser reports a format or codec as unsupported. Predictions are
 not guarantees, and unprobed videos remain unknown. Normal playback is still
 available. A failed backfill can be retried with a forced rescan.
 
+### Live video conversion
+
+Use **Play now (transcode)** in a video’s viewer or Flick options when the
+browser cannot play the original. Luma converts requested six-second HLS
+segments on the server. Seeking to an unbuffered position encodes that
+position directly rather than requiring a full-file conversion. The browser
+uses native HLS when available, or a lazy-loaded HLS player otherwise.
+The temporary cache is separate from source files and removed when the session
+closes or becomes idle. Choose a resolution in the viewer options. Auto
+currently selects 720p without upscaling.
+
+**Settings → Gallery → Transcoding** controls the encoder concurrency,
+threads, CPU admission threshold, live cache limit and idle timeout. The
+encoder check performs small test encodes; hardware encoders require access
+to their device inside the container. For live playback, H.264 and AAC are
+used for compatibility. The source library can stay read-only.
+
 ### External player links
 
 In a video viewer's options, choose **Copy stream URL** and paste the temporary

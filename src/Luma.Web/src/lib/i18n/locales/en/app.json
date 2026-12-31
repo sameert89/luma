@@ -1,4 +1,24 @@
 {
+  "transcodes": {
+    "title": "Transcoding",
+    "description": "Manage how Luma converts videos on the server.",
+    "mode": "Scheduling",
+    "auto": "Automatic",
+    "manual": "Manual",
+    "parallel": "Maximum simultaneous encodes",
+    "cpu": "CPU utilization target (%)",
+    "threads": "Threads per encode",
+    "cache": "Live playback cache (GB)",
+    "idle": "Live session idle timeout (minutes)",
+    "reserve": "Luma reserves one slot for live playback when the limit is greater than one. Automatic scheduling also checks CPU utilization where supported.",
+    "codec": "Video codec",
+    "codecs": { "h264": "H.264", "hevc": "HEVC", "av1": "AV1", "vp9": "VP9" },
+    "check": "Check available encoders",
+    "checking": "Testing encoders…",
+    "hardware": "Hardware",
+    "software": "Software",
+    "none": "No working encoders found."
+  },
   "streamLinks": {
     "title": "External stream links",
     "description": "Open videos in VLC or another player without signing in. Anyone with a link can stream that video until it expires.",
