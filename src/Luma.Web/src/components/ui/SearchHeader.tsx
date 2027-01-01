@@ -29,7 +29,6 @@ export function SearchHeader({
   scope = '',
   logo,
   onSettings,
-  onAdministration,
   hideSearch = false,
   suggestionsUrl = '/api/search/suggestions',
   searchLabel = t('ui:searchHeader.searchMedia'),
@@ -46,7 +45,6 @@ export function SearchHeader({
   scope?: string
   logo?: ReactNode
   onSettings?: () => void
-  onAdministration?: () => void
   hideSearch?: boolean
   suggestionsUrl?: string
   searchLabel?: string
@@ -273,7 +271,7 @@ export function SearchHeader({
           </IconButton>
         )}
         {!editing && actions}
-        {!editing && <AccountButton onSettings={onSettings} onAdministration={onAdministration} />}
+        {!editing && <AccountButton onSettings={onSettings} />}
       </div>
     </header>
   )

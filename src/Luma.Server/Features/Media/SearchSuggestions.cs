@@ -17,7 +17,7 @@ public static class SearchSuggestions
     public static string TagQuery => TagQuerySql("");
     private static string TagQuerySql(string condition) => $"""
         SELECT t.Id,t.Name Label,NULL Detail FROM Tags t
-        WHERE t.NormalizedKey>=@key AND t.NormalizedKey<@end AND EXISTS(SELECT 1 FROM MediaTags mt JOIN Media m ON m.Id=mt.MediaId JOIN Libraries l ON l.Id=m.LibraryId WHERE mt.TagId=t.Id AND l.Enabled=1 {condition})
+        WHERE t.NormalizedKey>=@key AND t.NormalizedKey<@end AND EXISTS(SELECT 1 FROM MediaTags mt INDEXED BY IX_MediaTags_Tag CROSS JOIN Media m ON m.Id=mt.MediaId CROSS JOIN Libraries l ON l.Id=m.LibraryId WHERE mt.TagId=t.Id AND l.Enabled=1 {condition})
         ORDER BY t.NormalizedKey,t.Id LIMIT @count
         """;
     // Folders by their own name: a prefix seek on IX_Folders_Name, then (from three characters) names
@@ -32,12 +32,14 @@ public static class SearchSuggestions
         """;
     public static string FolderSubstringQuery => FolderSubstringQuerySql("");
     private static string FolderSubstringQuerySql(string condition) => $"""
-        SELECT f.Id,f.LibraryId,f.RelativePath,l.Name LibraryName FROM Folders f JOIN Libraries l ON l.Id=f.LibraryId
-        WHERE f.Id IN (SELECT rowid FROM FolderSearch WHERE FolderSearch MATCH @fts LIMIT 200)
+        SELECT * FROM (
+        SELECT f.Id,f.LibraryId,f.RelativePath,l.Name LibraryName,f.NameKey FROM FolderSearch
+        CROSS JOIN Folders f ON f.Id=FolderSearch.rowid CROSS JOIN Libraries l ON l.Id=f.LibraryId
+        WHERE FolderSearch MATCH @fts
           AND instr(f.NameKey,@key)>1 AND f.ParentId IS NOT NULL AND l.Enabled=1
           AND f.Id NOT IN ({HiddenFolders.Descendants})
           {condition}
-        ORDER BY f.NameKey,f.Id LIMIT @count
+        LIMIT 200) candidates ORDER BY NameKey,Id LIMIT @count
         """;
     // Names that start with the text: a range seek on IX_Media_Name.
     public static string PrefixQuery => PrefixQuerySql("");
@@ -47,13 +49,15 @@ public static class SearchSuggestions
         ORDER BY m.NameKey,m.Id LIMIT @count
         """;
     // Names containing the text, from the trigram index. A common fragment ("img") matches most of a
-    // library, so only 200 candidates are examined and ranked.
+    // library, so rank only the first 200 matches within the requested scope.
     public static string SubstringQuery => SubstringQuerySql("");
     private static string SubstringQuerySql(string condition) => $"""
-        SELECT m.Id,m.FileName Label,m.RelativePath Detail FROM Media m
-        WHERE m.Id IN (SELECT rowid FROM MediaSearch WHERE MediaSearch MATCH @fts LIMIT 200)
-          AND instr(m.NameKey,@key)>1 {condition}
-        ORDER BY m.NameKey,m.Id LIMIT @count
+        SELECT Id,Label,Detail FROM (
+            SELECT m.Id,m.FileName Label,m.RelativePath Detail,m.NameKey FROM MediaSearch
+            CROSS JOIN Media m ON m.Id=MediaSearch.rowid
+            WHERE MediaSearch MATCH @fts AND instr(m.NameKey,@key)>1 {condition}
+            LIMIT 200
+        ) candidates ORDER BY NameKey,Id LIMIT @count
         """;
 
     public static void MapSearchSuggestions(this IEndpointRouteBuilder app)
@@ -103,9 +107,11 @@ public static class SearchSuggestions
             foldersOnly ? 0 : Math.Min(MaximumTags, limit));
         var folderCount = foldersOnly ? limit : Math.Min(MaximumFolders, limit - tags.Count);
         // The folder picker adds to the scope, so its candidates must be outside the current folder too.
+        // Start each correlated check at the candidate folder. Otherwise SQLite can
+        // scan the entire recursive search scope once per candidate.
         var folderCondition = foldersOnly
             ? (filters.LibraryId.HasValue ? " AND f.LibraryId=@libraryId" : "")
-            : $" AND EXISTS(SELECT 1 FROM FolderAncestry a JOIN Media m ON m.FolderId=a.DescendantId WHERE a.AncestorId=f.Id AND {predicate})";
+            : $" AND EXISTS(SELECT 1 FROM FolderAncestry a CROSS JOIN Media m INDEXED BY IX_Media_Folder ON m.FolderId=a.DescendantId WHERE a.AncestorId=f.Id AND {predicate})";
         if (foldersOnly && filters.Folders?.Length > 0)
             folderCondition += " AND f.Id NOT IN (SELECT value FROM json_each(@folders))";
         var folders = await Read<FolderRow>(FolderPrefixQuerySql(folderCondition), folderCount);

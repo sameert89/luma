@@ -6,7 +6,7 @@ It is designed for modest hardware, with read-only originals by default.
 
 ## Features
 
-- **Gallery** — browse folders, search, filter, tag, favourite and view photos and videos in thumbnail or details view.
+- **Gallery** — browse folders, search, filter, tag, favourite and view photos and videos in thumbnail or details view. Video thumbnails warn when the current browser reports an unsupported format.
 - **Flick** — a vertical, swipeable feed for videos and animated images.
 - **Panels** — comic bookshelves, PDF/CBZ reading and saved progress.
 - **Storage** — interactive usage analysis, largest files and folders, and background duplicate detection.
@@ -90,6 +90,83 @@ authentication** in the Random media URL dialog only if you intentionally want
 any client that can reach Luma to request random media from any library.
 Disabling the setting takes effect immediately. This setting is global, not
 specific to the generated link.
+
+### Browser playback compatibility
+
+New video indexing records the container, primary video and audio codecs,
+profile, pixel format, frame rate, bitrate and HDR transfer function when
+available. Existing ready videos are backfilled by at most one idle video
+worker, without regenerating thumbnails. The gallery uses only the persisted
+metadata and the browser's capability check; an amber caution icon indicates
+that the browser reports a format or codec as unsupported. Predictions are
+not guarantees, and unprobed videos remain unknown. Normal playback is still
+available. A failed backfill can be retried with a forced rescan.
+
+### Live video conversion
+
+Use **Play now (transcode)** in a video’s viewer or Flick options when the
+browser cannot play the original. Luma converts requested six-second HLS
+segments on the server. Seeking to an unbuffered position encodes that
+position directly rather than requiring a full-file conversion. The browser
+uses native HLS when available, or a lazy-loaded HLS player otherwise.
+The temporary cache is separate from source files and removed when the session
+closes or becomes idle. Choose a resolution in the viewer options. Auto
+currently selects 720p without upscaling.
+
+**Settings → Gallery → Transcoding** controls the encoder concurrency,
+threads, CPU admission threshold, live cache limit and idle timeout. The
+encoder check performs small test encodes; hardware encoders require access
+to their device inside the container. For live playback, H.264 and AAC are
+used for compatibility. The source library can stay read-only.
+
+### Save a converted video or compress a batch
+
+Permanent conversions require **Settings → File management** to be enabled and
+a writable library. Use **Transcode** in a video’s menu or viewer options, the
+Gallery selection toolbar, or a Storage Manager video/folder menu. Storage
+Manager starts with the Save space preset; folder conversions can include
+subfolders. Select up to 500 items per batch. Photos, missing entries, read-only
+libraries and already queued videos are excluded during review.
+
+- **Web compatible:** MP4, H.264 and AAC, with stream copy when compatible.
+- **Save space:** HEVC; an output that is not smaller is skipped. Some browsers
+  still need live conversion to play HEVC.
+- **Target size:** estimated output size per video using average bitrate.
+- **Custom:** codec, format, encoder, rate control, quality, max dimensions and
+  frame rate, audio bitrate/channels, HDR tone mapping and deinterlacing.
+
+Review the proposed outputs before queueing. Save a copy beside the original
+with a configurable filename suffix, or explicitly confirm replacement.
+Replacement publishes a validated output and retains the original in the
+recycle bin; purge the recycled original to reclaim disk space. Secondary audio,
+subtitle and other streams are not retained by the initial encoder; replacement
+is blocked unless loss of additional streams is explicitly permitted. The
+original remains untouched if encoding fails or is cancelled before publication.
+
+Follow each video and batch in **Background jobs** for progress, encoder, FPS,
+speed, estimated time, measured output size, errors, cancellation, retry and
+queue priority. Publication is a recoverable file operation and cannot be
+cancelled once journaled. Auto encoder selection prefers tested hardware and
+can fall back to software. A container must have access to the GPU devices
+and an FFmpeg build supporting the hardware before hardware encoding is
+available.
+
+### External player links
+
+In a video viewer's options, choose **Copy stream URL** and paste the temporary
+link into VLC or another network player. No Luma login is required to use that
+link; anyone holding it can stream the indexed video until it expires. Links
+are read-only, support range requests, and expire after 24 hours by default.
+Change the lifetime in **Settings → Gallery → External stream links** (1–168
+hours). The new lifetime applies to newly created links. Revoke all active
+links from the same section or revoke a video's links through its API.
+
+The original media API remains authenticated. Links are invalidated when the
+indexed identity or file fingerprint changes. They are stored as token hashes
+in SQLite and survive server restarts. Revocation blocks new requests, not an
+already-open transfer. Use HTTPS for remote access. Treat the URL like a
+password: avoid sharing it publicly, and configure reverse-proxy access logs
+and diagnostics not to record the `token` query parameter.
 
 ### HTTPS
 
@@ -260,6 +337,8 @@ read/write, set Writable=true for it and enable File management in Settings.
 
 - **Health:** GET /healthz returns 204 when the HTTP service is available.
   Detailed status, including schema version, requires authentication at /api/status.
+  The runtime image includes curl. In Coolify, use an HTTP GET to
+  `http://127.0.0.1:5080/healthz` with expected status `204`.
 - **Backup:** Stop Luma before copying its data volume, including SQLite and
   associated files. Back up original media independently. Cache files can be
   regenerated; account credentials, tags and library state live in SQLite.

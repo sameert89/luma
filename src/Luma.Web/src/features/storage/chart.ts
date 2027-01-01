@@ -9,7 +9,6 @@ export function slices(rows: Row[], files: boolean, total: number) {
   if (!total) return result
   let used = 0
   for (const row of rows.slice(0, files ? 8 : 6)) {
-    if (files && row.bytes < 100_000_000) break
     result.push({ row, start: (used / total) * 100, size: row.bytes, percent: (row.bytes / total) * 100 })
     used += row.bytes
   }

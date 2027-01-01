@@ -296,6 +296,7 @@ describe('media viewing', () => {
       expect(screen.queryByRole('button', { name: 'Play' })).not.toBeInTheDocument()
       fireEvent.error(video)
       expect(screen.getByRole('status')).toHaveTextContent('VLC')
+      await userEvent.click(screen.getByRole('button', { name: 'Close' }))
       await userEvent.click(screen.getByRole('button', { name: 'More options' }))
       await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Playback speed' }), '2')
       expect(video.playbackRate).toBe(2)
@@ -967,12 +968,10 @@ it('loops the current viewer video, persists the choice, and does not change Fli
   const ended = vi.fn()
   const clip = { ...image, mediaType: 'video' }
   const { container, rerender, unmount } = render(
-    <MediaStage item={clip} autoplayNext onEnded={ended} onNavigate={vi.fn()} />,
+    <MediaStage videoActions={document.body} item={clip} autoplayNext onEnded={ended} onNavigate={vi.fn()} />,
   )
   try {
     const player = container.querySelector('video')!
-    expect(screen.queryByRole('button', { name: 'Loop video' })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'More options' }))
     const toggle = screen.getByRole('button', { name: 'Loop video' })
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(toggle)
@@ -987,9 +986,10 @@ it('loops the current viewer video, persists the choice, and does not change Fli
     expect(reopened.container.querySelector('video')!.loop).toBe(false)
     expect(screen.queryByRole('button', { name: 'Loop video' })).not.toBeInTheDocument()
     reopened.unmount()
-    const viewer = render(<MediaStage item={clip} autoplayNext onEnded={ended} onNavigate={vi.fn()} />)
+    const viewer = render(
+      <MediaStage videoActions={document.body} item={clip} autoplayNext onEnded={ended} onNavigate={vi.fn()} />,
+    )
     expect(viewer.container.querySelector('video')!.loop).toBe(true)
-    await userEvent.click(screen.getByRole('button', { name: 'More options' }))
     await userEvent.click(screen.getByRole('button', { name: 'Loop video' }))
     expect(viewer.container.querySelector('video')!.loop).toBe(false)
     fireEvent.ended(viewer.container.querySelector('video')!)
@@ -1002,7 +1002,7 @@ it('loops the current viewer video, persists the choice, and does not change Fli
 
 it('rotates the same video element in quarter turns, swapping viewport dimensions and resetting for the next file', () => {
   const clip = { ...image, mediaType: 'video' }
-  const { container, rerender } = render(<MediaStage item={clip} optionsOpen onNavigate={vi.fn()} />)
+  const { container, rerender } = render(<MediaStage item={clip} videoActions={document.body} onNavigate={vi.fn()} />)
   const player = container.querySelector('video')!
   const rotate = screen.getByRole('button', { name: 'Rotate video 90°' })
   player.currentTime = 12
@@ -1018,4 +1018,118 @@ it('rotates the same video element in quarter turns, swapping viewport dimension
   rerender(<MediaStage item={{ ...clip, id: 2 }} onNavigate={vi.fn()} />)
   expect(container.querySelector('video')!.style.transform).not.toContain('rotate')
   expect(container.querySelector('video')!.style.width).toBe('')
+})
+
+it('creates a temporary external link instead of copying the authenticated original URL', async () => {
+  const user = userEvent.setup()
+  const clipboard = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+  const link = { url: '/api/stream?token=TEST', expiresAt: '2027-01-01T00:00:00Z' }
+  const fetchMock = vi.fn(async (url: string) =>
+    url.endsWith('/stream-links') ? new Response(JSON.stringify(link)) : new Response(null, { status: 204 }),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+  try {
+    render(<MediaStage item={{ ...image, mediaType: 'video' }} onNavigate={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: 'More options' }))
+    await user.click(screen.getByRole('button', { name: 'Copy stream URL' }))
+    await waitFor(() => expect(clipboard).toHaveBeenCalledWith(new URL(link.url, window.location.href).href))
+    expect(fetchMock).toHaveBeenCalledWith('/api/media/1/stream-links', expect.objectContaining({ method: 'POST' }))
+  } finally {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  }
+})
+
+it('starts an explicit live conversion after playback failure and closes it when navigating away', async () => {
+  const user = userEvent.setup()
+  const created = {
+    id: 'session1',
+    playlistUrl: '/api/transcodes/live/session1/index.m3u8',
+    durationMs: 60000,
+    quality: 'auto',
+  }
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/transcodes/live/1' && init?.method === 'POST') return new Response(JSON.stringify(created))
+    if (url.endsWith('/status') || url.endsWith('/failure'))
+      return new Response(
+        JSON.stringify({
+          id: 'session1',
+          progress: { stage: 'ready', encoder: 'libx264' },
+          cachedSegments: 1,
+          cachedBytes: 1024,
+        }),
+      )
+    return new Response(null, { status: 204 })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably')
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  try {
+    const item = { ...image, mediaType: 'video' }
+    const { container, rerender } = render(<MediaStage item={item} onNavigate={vi.fn()} />)
+    fireEvent.error(container.querySelector('video')!)
+    const dialog = screen.getByRole('dialog', { name: 'Video playback' })
+    expect(dialog).toContainElement(screen.getByRole('button', { name: 'Copy stream URL' }))
+    expect(dialog).toContainElement(screen.getByRole('button', { name: 'Play now (transcode)' }))
+    await user.click(screen.getByRole('button', { name: 'Play now (transcode)' }))
+    await waitFor(() => expect(container.querySelector('video')).toHaveAttribute('src', created.playlistUrl))
+    expect(fetchMock).toHaveBeenCalledWith('/api/transcodes/live/1', expect.objectContaining({ method: 'POST' }))
+    const player = container.querySelector('video')!
+    Object.defineProperty(player, 'error', { configurable: true, value: { code: 3, message: 'private file name' } })
+    fireEvent.error(player)
+    expect(await screen.findByText(/The browser couldn’t decode/)).toHaveTextContent('Session ID session1')
+    expect(await screen.findByText(/The server produced 1 segment with libx264/)).toBeVisible()
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/transcodes/live/session1/failure',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ reason: 'media3' }) }),
+    )
+    expect(screen.queryByText(/private file name/)).not.toBeInTheDocument()
+    Object.defineProperty(player, 'error', { value: null })
+    rerender(<MediaStage item={{ ...item, id: 2 }} onNavigate={vi.fn()} />)
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/transcodes/live/session1',
+        expect.objectContaining({ method: 'DELETE' }),
+      ),
+    )
+    expect(container.querySelector('video')).toHaveAttribute('src', '/api/media/2/original')
+  } finally {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  }
+})
+
+it('shows the probe failure and matching server request ID in the playback dialog', async () => {
+  const user = userEvent.setup()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            code: 'missing_mp4_index',
+            title: 'Video metadata could not be read.',
+            traceId: 'trace-123',
+          }),
+          { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+    ),
+  )
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably')
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  try {
+    const item = { ...image, mediaType: 'video' }
+    const { container } = render(<MediaStage item={item} onNavigate={vi.fn()} />)
+    fireEvent.error(container.querySelector('video')!)
+
+    await user.click(screen.getByRole('button', { name: 'Play now (transcode)' }))
+    expect(await screen.findByText(/Request ID trace-123/)).toHaveTextContent('MP4 index (moov)')
+  } finally {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  }
 })

@@ -1,12 +1,13 @@
+import { TranscodeForm } from '../transcoding/TranscodeForm'
 import { useState, useEffect, useRef, useLayoutEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, ArrowUp, Copy, Ellipsis, Folder, File, RefreshCw } from 'lucide-react'
+import { ChevronRight, ArrowUp, Copy, Ellipsis, Folder, File } from 'lucide-react'
 import type { components } from '../../lib/api/generated'
 import { t } from '../../lib/i18n'
 import { IconButton, QuietButton, Select } from '../../components/ui/Controls'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
-import { useCapabilities } from '../files/FileToolbar'
+import { RecycleBinSettings, useCapabilities } from '../files/FileToolbar'
 import { request, errorMessage, type Library, type Media } from '../browse/api'
 import { Duplicates } from './Duplicates'
 import { bytes, slices } from './chart'
@@ -166,12 +167,7 @@ export default function Storage({
               <Copy className="size-4" />
             </IconButton>
           )}
-          <IconButton
-            label={t('app:storage.refresh')}
-            onClick={() => void client.invalidateQueries({ queryKey: ['storage'] })}
-          >
-            <RefreshCw className="size-4" />
-          </IconButton>
+          <RecycleBinSettings key={libraryId} initialLibrary={libraryId} />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-1">
@@ -360,6 +356,7 @@ export default function Storage({
         </section>
         <Duplicates
           key={libraryId + kind}
+          libraryName={library.name}
           libraryId={libraryId}
           kind={kind}
           writable={!!writable}
@@ -374,9 +371,11 @@ export default function Storage({
           if (!v && !busy) setMenu(null)
         }}
         title={
-          action
-            ? t(action === 'delete' ? 'app:storage.deleteConfirm' : 'app:storage.trashConfirm')
-            : t('app:storage.options')
+          action === 'transcode'
+            ? t('app:conversion.title')
+            : action
+              ? t(action === 'delete' ? 'app:storage.deleteConfirm' : 'app:storage.trashConfirm')
+              : t('app:storage.options')
         }
         description={menu?.name ?? ''}
         onHistoryClosed={() => {
@@ -386,32 +385,43 @@ export default function Storage({
             locate(libraryId, item.folderId, item.kind === 'folder' ? undefined : item.id, item.name, item.bytes)
         }}
       >
-        <div className="grid gap-3 p-5">
-          {action ? (
-            <Button disabled={busy} onClick={() => void remove()}>
-              {t(action === 'delete' ? 'app:storage.delete' : 'app:storage.trash')}
-            </Button>
-          ) : (
-            <>
-              <QuietButton
-                onClick={() => {
-                  jump.current = menu
-                  setMenu(null)
-                }}
-              >
-                {t(menu?.kind === 'folder' ? 'app:storage.folder' : 'app:storage.locate')}
-              </QuietButton>
-              {writable && menu?.kind !== 'folder' && (
-                <>
-                  <QuietButton onClick={() => setAction('recycle')}>{t('app:storage.trash')}</QuietButton>
-                  <QuietButton className="text-danger" onClick={() => setAction('delete')}>
-                    {t('app:storage.delete')}
-                  </QuietButton>
-                </>
-              )}
-            </>
-          )}
-        </div>
+        {action === 'transcode' && menu ? (
+          <TranscodeForm
+            selection={menu.kind === 'folder' ? { folderId: menu.folderId } : { mediaIds: [menu.id] }}
+            initialPreset="space"
+            onDone={() => setMenu(null)}
+          />
+        ) : (
+          <div className="grid gap-3 p-5">
+            {action ? (
+              <Button disabled={busy} onClick={() => void remove()}>
+                {t(action === 'delete' ? 'app:storage.delete' : 'app:storage.trash')}
+              </Button>
+            ) : (
+              <>
+                <QuietButton
+                  onClick={() => {
+                    jump.current = menu
+                    setMenu(null)
+                  }}
+                >
+                  {t(menu?.kind === 'folder' ? 'app:storage.folder' : 'app:storage.locate')}
+                </QuietButton>
+                {writable && (menu?.kind === 'video' || menu?.kind === 'folder') && (
+                  <QuietButton onClick={() => setAction('transcode')}>{t('app:conversion.action')}</QuietButton>
+                )}
+                {writable && menu?.kind !== 'folder' && (
+                  <>
+                    <QuietButton onClick={() => setAction('recycle')}>{t('app:storage.trash')}</QuietButton>
+                    <QuietButton className="text-danger" onClick={() => setAction('delete')}>
+                      {t('app:storage.delete')}
+                    </QuietButton>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        )}
       </Modal>
     </div>
   )

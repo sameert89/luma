@@ -1,4 +1,5 @@
 using Dapper;
+using System.Text.Json;
 using Luma.Server.Data;
 using Luma.Server.Features.Indexing;
 using Microsoft.Data.Sqlite;
@@ -9,6 +10,7 @@ public sealed class ProcessingWorker(Database database, IndexingOptions options,
     GeneratedCache cache, ILogger<ProcessingWorker> logger) : BackgroundService
 {
     private readonly SemaphoreSlim aggregate = options.ProcessingSlots;
+    private readonly SemaphoreSlim backfillSlot = new(1, 1);
     protected override Task ExecuteAsync(CancellationToken stoppingToken) => options.Libraries.Count == 0 ? Task.CompletedTask : Task.WhenAll(
         Enumerable.Range(0, options.ImageWorkers).Select(_ => RunAsync("image", stoppingToken))
             .Concat(Enumerable.Range(0, options.VideoWorkers).Select(_ => RunAsync("video", stoppingToken)))
@@ -86,6 +88,11 @@ public sealed class ProcessingWorker(Database database, IndexingOptions options,
                         foundWork = true;
                         await ProcessAsync(job, type, ct);
                     }
+                    else if (type == "video" && backfillSlot.Wait(0))
+                    {
+                        try { foundWork = await BackfillVideoMetadataAsync(ct); }
+                        finally { backfillSlot.Release(); }
+                    }
                 }
                 finally { aggregate.Release(); }
                 if (!foundWork) await Task.Delay(500, ct);
@@ -99,6 +106,51 @@ public sealed class ProcessingWorker(Database database, IndexingOptions options,
             }
         }
     }
+
+    // Only idle video workers probe old, already-indexed videos. No extra encoder process,
+    // thumbnail generation or filesystem access is performed by browse requests.
+    internal async Task<bool> BackfillVideoMetadataAsync(CancellationToken ct)
+    {
+        await using var db = await database.OpenAsync(ct);
+        var row = await db.QuerySingleOrDefaultAsync<BackfillRow>(new CommandDefinition("""
+            SELECT m.Id,m.LibraryId,m.RelativePath,m.SizeBytes,m.ModifiedAt,m.SourceRevision
+            FROM Media m JOIN Libraries l ON l.Id=m.LibraryId
+            WHERE m.MediaType='video' AND m.ProcessingStatus='ready' AND m.Availability='present'
+                AND m.VideoProbeRevision IS NULL AND l.Enabled=1
+            ORDER BY m.Id LIMIT 1
+            """, cancellationToken: ct));
+        if (row is null) return false;
+        var root = options.Libraries.SingleOrDefault(x => x.Id == row.LibraryId);
+        if (root is null) return false;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        string? playback = null;
+        try
+        {
+            var path = SourcePaths.Resolve(root, row.RelativePath);
+            var source = new SourceRow(row.LibraryId, row.RelativePath, row.SizeBytes, row.ModifiedAt, row.SourceRevision);
+            CheckRevision(path, source);
+            var metadata = await processor.ProbeAsync(path, deadline.Token);
+            SourcePaths.Check(root, path);
+            CheckRevision(path, source);
+            if (metadata.Playback is not null) playback = JsonSerializer.Serialize(metadata.Playback);
+        }
+        catch (Exception error) when (error is ProcessingException or IOException or UnauthorizedAccessException ||
+            error is OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            // A failed probe remains unknown, never an assertion of incompatibility. A forced
+            // rescan or a changed source revision makes it eligible again.
+            logger.LogDebug("Video metadata probe unavailable for media {MediaId}", row.Id);
+        }
+        await database.YieldToForegroundAsync(ct);
+        await db.ExecuteAsync(new CommandDefinition("""
+            UPDATE Media SET VideoPlaybackJson=@playback,VideoProbeRevision=@SourceRevision
+            WHERE Id=@Id AND SourceRevision=@SourceRevision AND RelativePath=@RelativePath AND VideoProbeRevision IS NULL
+            """, new { row.Id, row.SourceRevision, row.RelativePath, playback }, cancellationToken: ct));
+        return true;
+    }
+
+    private sealed record BackfillRow(long Id, long LibraryId, string RelativePath, long SizeBytes, string ModifiedAt, long SourceRevision);
 
     public async Task ProcessAsync(ProcessingJob job, string type, CancellationToken ct)
     {

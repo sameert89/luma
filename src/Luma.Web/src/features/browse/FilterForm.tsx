@@ -428,6 +428,8 @@ export function FilterForm({
         <FilterSection
           title={t('browse:filterForm.sizeAndDimensions')}
           active={has(
+            'minDurationSeconds',
+            'maxDurationSeconds',
             'minSizeBytes',
             'maxSizeBytes',
             'minWidth',
@@ -439,6 +441,8 @@ export function FilterForm({
           )}
         >
           <div className={`mt-4 ${twoColumns}`}>
+            {number('minDurationSeconds', t('browse:filterForm.minDuration'))}
+            {number('maxDurationSeconds', t('browse:filterForm.maxDuration'))}
             {number('minSizeBytes', t('browse:filterForm.minimumSizeBytes'))}
             {number('maxSizeBytes', t('browse:filterForm.maximumSizeBytes'))}
             {number('minWidth', t('browse:filterForm.minimumWidth'), 1)}

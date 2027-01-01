@@ -1,4 +1,5 @@
 using Luma.Server.Features.Storage;
+using Luma.Server.Features.Transcoding;
 using Luma.Server.Features.Auth;
 using Luma.Server.Features.Settings;
 using Luma.Server.Data;
@@ -57,6 +58,14 @@ builder.Services.AddSingleton<RandomImage>();
 builder.Services.AddSingleton<LibraryBrowser>();
 builder.Services.AddSingleton<CacheContent>();
 builder.Services.AddSingleton<OriginalContent>();
+builder.Services.AddSingleton<StreamLinks>();
+builder.Services.AddSingleton<EncoderCapabilities>();
+builder.Services.AddSingleton<FfmpegTranscode>();
+builder.Services.AddSingleton<TranscodeScheduler>();
+builder.Services.AddSingleton<TranscodeSettings>();
+builder.Services.AddSingleton<LiveTranscodes>();
+builder.Services.AddSingleton<TranscodePublisher>();
+builder.Services.AddSingleton<TranscodeJobQueue>();
 builder.Services.AddSingleton<Luma.Server.Features.Captions.CaptionContent>();
 builder.Services.AddSingleton<CacheAccessLog>();
 builder.Services.AddSingleton<TagService>();
@@ -76,6 +85,8 @@ builder.Services.AddSingleton<AutomaticLibraryRefresh>();
 if (Environment.GetEnvironmentVariable("LUMA_EXPORT_OPENAPI") != "1")
 {
     builder.Services.AddHostedService<FileStorageMonitor>();
+    builder.Services.AddHostedService(services => services.GetRequiredService<LiveTranscodes>());
+    builder.Services.AddHostedService(services => services.GetRequiredService<TranscodeJobQueue>());
     builder.Services.AddHostedService(services => services.GetRequiredService<DuplicateScans>());
     builder.Services.AddHostedService(services => services.GetRequiredService<FileOperationWorker>());
     builder.Services.AddHostedService(services => services.GetRequiredService<ComicWorker>());
@@ -111,6 +122,8 @@ app.MapAdminAuth();
 api.MapUiConfiguration();
 api.MapIndexing();
 api.MapMedia();
+api.MapStreamLinks();
+api.MapTranscodes();
 api.MapPlayback();
 api.MapTasks();
 api.MapFileOperations();
@@ -166,6 +179,7 @@ if (Environment.GetEnvironmentVariable("LUMA_EXPORT_OPENAPI") != "1")
     await app.Services.GetRequiredService<AdminAuth>().InitializeAsync(app.Lifetime.ApplicationStopping);
     await app.Services.GetRequiredService<CursorSigner>().InitializeAsync(app.Lifetime.ApplicationStopping);
     await app.Services.GetRequiredService<IndexingSetup>().InitializeAsync(app.Lifetime.ApplicationStopping);
+    await app.Services.GetRequiredService<TranscodeSettings>().InitializeAsync(app.Lifetime.ApplicationStopping);
     await app.Services.GetRequiredService<MutationAccess>().InitializeAsync(app.Services.GetRequiredService<Database>(), app.Lifetime.ApplicationStopping);
     await app.Services.GetRequiredService<UiConfiguration>().InitializeAsync(app.Lifetime.ApplicationStopping);
     await app.Services.GetRequiredService<PanelSources>().InitializeAsync(app.Lifetime.ApplicationStopping);

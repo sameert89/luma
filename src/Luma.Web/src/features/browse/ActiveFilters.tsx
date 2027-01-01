@@ -15,6 +15,8 @@ export function ActiveFilters({
 }) {
   const selection = useSelection(filters)
   const labels: Record<string, string> = {
+    minDurationSeconds: t('browse:filterForm.minDuration'),
+    maxDurationSeconds: t('browse:filterForm.maxDuration'),
     libraryId: t('browse:activeFilters.library'),
     fileId: t('ui:searchHeader.file'),
     q: t('browse:activeFilters.search'),

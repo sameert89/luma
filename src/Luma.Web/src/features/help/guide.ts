@@ -468,6 +468,12 @@ export const guideSections: GuideSection[] = [
             where: t('help:guide.storageList'),
             what: t('help:guide.storageLocate'),
           },
+          {
+            icons: [Film],
+            name: t('app:conversion.action'),
+            where: t('help:guide.storageTranscodeWhere'),
+            what: t('help:guide.storageTranscodeWhat'),
+          },
         ],
       },
       {
@@ -717,6 +723,18 @@ export const guideSections: GuideSection[] = [
             where: t('help:guide.viewOptionsForVideos'),
             what: t('help:guide.copiesTheVideoSAddressForVLCOrAnother'),
           },
+          {
+            icons: [Play],
+            name: t('browse:liveTranscode.playNow'),
+            where: t('help:guide.viewOptionsForVideos'),
+            what: t('help:guide.liveTranscodeWhat'),
+          },
+          {
+            icons: [Film],
+            name: t('app:conversion.action'),
+            where: t('help:guide.transcodeWhere'),
+            what: t('help:guide.transcodeWhat'),
+          },
         ],
       },
       {
@@ -773,13 +791,13 @@ export const guideSections: GuideSection[] = [
           {
             icons: [Repeat],
             name: t('help:guide.loopVideo'),
-            where: t('help:guide.viewOptions'),
+            where: t('help:guide.videoQuickActions'),
             what: t('help:guide.loopVideoDescription'),
           },
           {
             icons: [RotateCw],
             name: t('help:guide.rotateVideo'),
-            where: t('help:guide.viewOptions'),
+            where: t('help:guide.videoQuickActions'),
             what: t('help:guide.rotateVideoDescription'),
           },
           {

@@ -49,12 +49,10 @@ function initialParams() {
 export function Panels({
   logo,
   onSettings,
-  onAdministration,
   showJobs = true,
 }: {
   logo: ReactNode
   onSettings: () => void
-  onAdministration?: () => void
   showJobs?: boolean
 }) {
   const client = useQueryClient()
@@ -322,7 +320,6 @@ export function Panels({
         onHome={() => visit()}
         onFilters={() => setFiltersOpen(value => !value)}
         onSettings={onSettings}
-        onAdministration={onAdministration}
         actions={showJobs ? <BackgroundJobsButton compact /> : undefined}
         searchRequested={false}
         scope={params.toString()}

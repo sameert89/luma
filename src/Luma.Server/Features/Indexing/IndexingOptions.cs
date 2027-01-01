@@ -85,7 +85,7 @@ public sealed class IndexingSetup(Database database, IndexingOptions options)
             "SELECT Value FROM ApplicationState WHERE Key='cacheEncoderVersion'", transaction: tx, cancellationToken: cancellationToken));
         var encoderChanged = previousVersion is not null && previousVersion != IndexingOptions.EncoderVersion.ToString();
         await db.ExecuteAsync(new CommandDefinition("""
-            UPDATE Libraries SET Enabled=0;
+            UPDATE Libraries SET Enabled=0 WHERE Id NOT IN (SELECT value FROM json_each(@enabledIds));
             -- Park what an interrupted scan had already discovered, before the scan stops being
             -- 'running' and the jobs can no longer be found through it. The processing worker only
             -- claims jobs whose scan is running or completed, so leaving them pending puts them
@@ -98,7 +98,7 @@ public sealed class IndexingSetup(Database database, IndexingOptions options)
               WHERE State IN ('pending','running') AND ScanId IN (SELECT Id FROM Scans WHERE State='running');
             UPDATE Scans SET State='interrupted', FinishedAt=@now, FailureCode='interrupted' WHERE State='running';
             UPDATE ProcessingJobs SET State='pending', Claim=NULL, LeaseUntil=NULL WHERE State='running';
-            """, new { now = DateTimeOffset.UtcNow.ToString("O") }, tx, cancellationToken: cancellationToken));
+            """, new { now = DateTimeOffset.UtcNow.ToString("O"), enabledIds = System.Text.Json.JsonSerializer.Serialize(options.Libraries.Select(x => x.Id)) }, tx, cancellationToken: cancellationToken));
         foreach (var root in options.Libraries)
         {
             var existing = await db.QuerySingleOrDefaultAsync<LibraryOptions>(new CommandDefinition(

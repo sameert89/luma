@@ -38,6 +38,7 @@ export function ReelsSortSettings() {
         <Field label={t('browse:reelsSortSettings.defaultDirection')}>
           <Select
             value={value.order}
+            className="disabled:cursor-not-allowed disabled:opacity-40"
             disabled={!directed}
             onChange={event => setReelsSort({ ...value, order: event.target.value === 'asc' ? 'asc' : 'desc' })}
           >
@@ -46,6 +47,11 @@ export function ReelsSortSettings() {
           </Select>
         </Field>
       </div>
+      {!directed && (
+        <p className="text-sm text-muted">
+          {t(value.sort === 'shuffle' ? 'browse:reelsSortSettings.randomOrder' : 'browse:reelsSortSettings.inherited')}
+        </p>
+      )}
       <p className="text-sm leading-relaxed text-muted">
         {t('browse:reelsSortSettings.appliesEachTimeYouOpenReelsYouCanStill')}
       </p>

@@ -560,6 +560,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/media/{id}/stream-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CreateStreamLink"];
+        delete: operations["RevokeMediaStreamLinks"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stream-links/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetStreamLinkSettings"];
+        put: operations["SetStreamLinkSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stream-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["RevokeStreamLinks"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLinkedStream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head: operations["HeadLinkedStream"];
+        patch?: never;
+        trace?: never;
+    };
     "/api/media/{id}/progress": {
         parameters: {
             query?: never;
@@ -778,6 +842,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["CleanDuplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/duplicate-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DuplicateCandidates"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1083,6 +1163,278 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PreviewTranscodeJobs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EnqueueTranscodeJobs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTranscodeJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/batches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTranscodeBatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/jobs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CancelTranscodeJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/batches/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CancelTranscodeBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/jobs/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RetryTranscodeJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/jobs/{id}/prioritize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PrioritizeTranscodeJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTranscodingSettings"];
+        put: operations["SetTranscodingSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTranscodingResources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/encoders/{codec}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTranscodeEncoders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/live/{mediaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CreateLiveTranscode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/live/{id}/index.m3u8": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLiveTranscodePlaylist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/live/{id}/{index}.ts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLiveTranscodeSegment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/live/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLiveTranscodeStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/live/{id}/failure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReportLivePlaybackFailure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcodes/live/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["CloseLiveTranscode"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1558,6 +1910,7 @@ export interface components {
             /** Format: int64 */
             pending: number;
             scope?: string | null;
+            transcode?: components["schemas"]["TranscodeJob"] | null;
         };
         BulkTagsRequest: {
             mediaIds: number[];
@@ -1694,6 +2047,15 @@ export interface components {
             username: string;
             password: string;
         };
+        DuplicateCandidate: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            keepId: number;
+            hash: string;
+            /** Format: int64 */
+            sizeBytes: number;
+        };
         DuplicateCleanupStatus: {
             id: string;
             source: string;
@@ -1728,6 +2090,26 @@ export interface components {
             processed: number;
             /** Format: int64 */
             skipped: number;
+        };
+        EncodeProgress: {
+            stage: string;
+            encoder: string;
+            /** Format: double */
+            percent?: number | null;
+            /** Format: double */
+            fps?: number | null;
+            /** Format: double */
+            speed?: number | null;
+            /** Format: int64 */
+            bytes?: number | null;
+            /** Format: int64 */
+            etaSeconds?: number | null;
+        };
+        EncoderCapability: {
+            name: string;
+            codec: string;
+            hardware: boolean;
+            device?: string | null;
         };
         FileCapabilities: {
             accessConfigured: boolean;
@@ -1942,6 +2324,27 @@ export interface components {
             /** @default embedded */
             metadataMode: string;
         };
+        LiveTranscodeRequest: {
+            /** @default auto */
+            quality: string;
+            /** @default auto */
+            encoder: string;
+        };
+        LiveTranscodeSession: {
+            id: string;
+            playlistUrl: string;
+            /** Format: int64 */
+            durationMs: number;
+            quality: string;
+        };
+        LiveTranscodeStatus: {
+            id: string;
+            progress: components["schemas"]["EncodeProgress"];
+            /** Format: int32 */
+            cachedSegments: number;
+            /** Format: int64 */
+            cachedBytes: number;
+        };
         MediaNeighbors: {
             previous: components["schemas"]["MediaSummary"] | null;
             next: components["schemas"]["MediaSummary"] | null;
@@ -1983,6 +2386,10 @@ export interface components {
             extension?: string[] | null;
             dateFrom?: string | null;
             dateTo?: string | null;
+            /** Format: int64 */
+            minDurationSeconds?: number | null;
+            /** Format: int64 */
+            maxDurationSeconds?: number | null;
             /** Format: int64 */
             minSizeBytes?: number | null;
             /** Format: int64 */
@@ -2036,6 +2443,8 @@ export interface components {
             groupKey?: string | null;
             groupLabel?: string | null;
             watchProgress?: components["schemas"]["WatchState"] | null;
+            videoPlayback?: components["schemas"]["VideoPlaybackMetadata"] | null;
+            videoProbePending?: boolean | null;
         };
         MetadataJobRequest: {
             mediaIds?: number[] | null;
@@ -2101,6 +2510,13 @@ export interface components {
         PasswordChange: {
             currentPassword: string;
             newPassword: string;
+        };
+        PlaybackFailure: {
+            reason: string;
+            /** Format: int32 */
+            httpStatus?: number | null;
+            /** Format: int32 */
+            segment?: number | null;
         };
         PreferenceRequest: {
             preference: string;
@@ -2238,6 +2654,15 @@ export interface components {
             /** Format: int64 */
             parentId: number | null;
         };
+        StreamLinkResponse: {
+            url: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        StreamLinkSettings: {
+            /** Format: int32 */
+            expiryHours: number;
+        };
         TagGroupPage: {
             items: components["schemas"]["TagSummary"][];
             /** Format: int64 */
@@ -2247,6 +2672,171 @@ export interface components {
             /** Format: int64 */
             id: number;
             name: string;
+        };
+        TranscodeBatchAccepted: {
+            batchId: string;
+            /** Format: int32 */
+            queued: number;
+            /** Format: int32 */
+            skipped: number;
+        };
+        TranscodeJob: {
+            id?: string;
+            batchId?: string;
+            /** Format: int64 */
+            mediaId?: number;
+            /** Format: int64 */
+            libraryId?: number;
+            fileName?: string;
+            outputMode?: string;
+            target?: string;
+            /** Format: int64 */
+            sourceBytes?: number;
+            /** Format: int64 */
+            estimatedBytes?: number | null;
+            /** Format: int64 */
+            outputBytes?: number | null;
+            /** Format: int64 */
+            outputMediaId?: number | null;
+            fileOperationId?: string | null;
+            state?: string;
+            stage?: string;
+            encoder?: string | null;
+            /** Format: double */
+            percent?: number | null;
+            /** Format: double */
+            fps?: number | null;
+            /** Format: double */
+            speed?: number | null;
+            /** Format: int64 */
+            bytesWritten?: number | null;
+            /** Format: int64 */
+            etaSeconds?: number | null;
+            failureCode?: string | null;
+            createdAt?: string;
+            finishedAt?: string | null;
+        };
+        TranscodeJobRequest: {
+            options: components["schemas"]["TranscodeOptions"];
+            /** @default copy */
+            outputMode: string;
+            mediaIds?: number[] | null;
+            /** Format: int64 */
+            folderId?: number | null;
+            /** @default false */
+            recursive: boolean;
+            /** @default .transcoded */
+            suffix: string;
+            /** @default false */
+            confirmReplace: boolean;
+        };
+        TranscodeOptions: {
+            /** @default web */
+            preset: string;
+            container?: string | null;
+            videoCodec?: string | null;
+            audioCodec?: string | null;
+            /** @default auto */
+            encoder: string;
+            rateControl?: string | null;
+            /** Format: int32 */
+            quality?: number | null;
+            /** Format: int32 */
+            videoBitrateKbps?: number | null;
+            /** Format: int32 */
+            targetSizeMb?: number | null;
+            /** Format: int32 */
+            maxWidth?: number | null;
+            /** Format: int32 */
+            maxHeight?: number | null;
+            /** Format: int32 */
+            maxFps?: number | null;
+            /**
+             * Format: int32
+             * @default 128
+             */
+            audioBitrateKbps: number;
+            /** Format: int32 */
+            audioChannels?: number | null;
+            /** @default balanced */
+            speed: string;
+            /** @default false */
+            deinterlace: boolean;
+            /** @default false */
+            toneMap: boolean;
+            /** @default true */
+            preserveMetadata: boolean;
+            /** @default false */
+            skipIfLarger: boolean;
+            /** @default false */
+            allowTrackLoss: boolean;
+        };
+        TranscodePreview: {
+            /** Format: int32 */
+            selected: number;
+            /** Format: int32 */
+            eligible: number;
+            /** Format: int64 */
+            sourceBytes: number;
+            /** Format: int64 */
+            estimatedBytes: number | null;
+            items: components["schemas"]["TranscodePreviewItem"][];
+        };
+        TranscodePreviewItem: {
+            /** Format: int64 */
+            mediaId: number;
+            fileName: string;
+            /** Format: int64 */
+            sourceBytes: number;
+            /** Format: int64 */
+            estimatedBytes: number | null;
+            target: string | null;
+            failureCode: string | null;
+        };
+        TranscodeResources: {
+            /** Format: int32 */
+            running: number;
+            /** Format: int32 */
+            liveRunning: number;
+            /** Format: int32 */
+            waiting: number;
+            /** Format: int32 */
+            liveWaiting: number;
+            /** Format: double */
+            cpuPercent: number | null;
+            settings: components["schemas"]["TranscodeResourceSettings"];
+        };
+        TranscodeResourceSettings: {
+            /** @default true */
+            automatic: boolean;
+            /**
+             * Format: int32
+             * @default 2
+             */
+            maxParallel: number;
+            /**
+             * Format: int32
+             * @default 75
+             */
+            cpuTargetPercent: number;
+            /**
+             * Format: int32
+             * @default 2
+             */
+            threadsPerEncode: number;
+        };
+        TranscodingSettings: {
+            resources: components["schemas"]["TranscodeResourceSettings"];
+            /**
+             * Format: int32
+             * @default 10
+             */
+            liveCacheGb: number;
+            /**
+             * Format: int32
+             * @default 10
+             */
+            liveIdleMinutes: number;
         };
         UiConfigurationResponse: {
             applications: components["schemas"]["ApplicationFlags"];
@@ -2277,6 +2867,23 @@ export interface components {
             createdAt?: string;
             updatedAt?: string;
             operationId?: string | null;
+        };
+        VideoPlaybackMetadata: {
+            videoCodec: string | null;
+            videoProfile: string | null;
+            /** Format: int32 */
+            videoLevel: number | null;
+            pixelFormat: string | null;
+            videoCodecTag: string | null;
+            audioCodec: string | null;
+            audioProfile: string | null;
+            container: string | null;
+            frameRate: string | null;
+            /** Format: int64 */
+            bitrate: number | null;
+            colorTransfer: string | null;
+            /** Format: int32 */
+            extraStreams?: number | null;
         };
         WatchState: {
             /** Format: int64 */
@@ -2960,6 +3567,8 @@ export interface operations {
                 extension?: string[];
                 dateFrom?: string;
                 dateTo?: string;
+                minDurationSeconds?: number;
+                maxDurationSeconds?: number;
                 minSizeBytes?: number;
                 maxSizeBytes?: number;
                 orientation?: string;
@@ -3016,6 +3625,8 @@ export interface operations {
                 extension?: string[];
                 dateFrom?: string;
                 dateTo?: string;
+                minDurationSeconds?: number;
+                maxDurationSeconds?: number;
                 minSizeBytes?: number;
                 maxSizeBytes?: number;
                 orientation?: string;
@@ -3203,6 +3814,8 @@ export interface operations {
                 extension?: string[];
                 dateFrom?: string;
                 dateTo?: string;
+                minDurationSeconds?: number;
+                maxDurationSeconds?: number;
                 minSizeBytes?: number;
                 maxSizeBytes?: number;
                 orientation?: string;
@@ -3280,6 +3893,8 @@ export interface operations {
                 extension?: string[];
                 dateFrom?: string;
                 dateTo?: string;
+                minDurationSeconds?: number;
+                maxDurationSeconds?: number;
                 minSizeBytes?: number;
                 maxSizeBytes?: number;
                 orientation?: string;
@@ -3567,6 +4182,204 @@ export interface operations {
         responses: {
             /** @description No Content */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CreateStreamLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamLinkResponse"];
+                };
+            };
+        };
+    };
+    RevokeMediaStreamLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GetStreamLinkSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamLinkSettings"];
+                };
+            };
+        };
+    };
+    SetStreamLinkSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StreamLinkSettings"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RevokeStreamLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GetLinkedStream: {
+        parameters: {
+            query?: {
+                token?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Partial Content */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Range Not Satisfiable */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    HeadLinkedStream: {
+        parameters: {
+            query?: {
+                token?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Partial Content */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Range Not Satisfiable */
+            416: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3943,6 +4756,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FileOperationAccepted"];
+                };
+            };
+        };
+    };
+    DuplicateCandidates: {
+        parameters: {
+            query: {
+                libraryId: number;
+                kind: string;
+                after: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateCandidate"][];
                 };
             };
         };
@@ -4401,6 +5238,8 @@ export interface operations {
                 extension?: string[];
                 dateFrom?: string;
                 dateTo?: string;
+                minDurationSeconds?: number;
+                maxDurationSeconds?: number;
                 minSizeBytes?: number;
                 maxSizeBytes?: number;
                 orientation?: string;
@@ -4455,6 +5294,406 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SearchSuggestion"][];
                 };
+            };
+        };
+    };
+    PreviewTranscodeJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscodeJobRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodePreview"];
+                };
+            };
+        };
+    };
+    EnqueueTranscodeJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscodeJobRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodeBatchAccepted"];
+                };
+            };
+        };
+    };
+    GetTranscodeJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodeJob"];
+                };
+            };
+        };
+    };
+    GetTranscodeBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodeJob"][];
+                };
+            };
+        };
+    };
+    CancelTranscodeJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CancelTranscodeBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RetryTranscodeJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodeBatchAccepted"];
+                };
+            };
+        };
+    };
+    PrioritizeTranscodeJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GetTranscodingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodingSettings"];
+                };
+            };
+        };
+    };
+    SetTranscodingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscodingSettings"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GetTranscodingResources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodeResources"];
+                };
+            };
+        };
+    };
+    GetTranscodeEncoders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                codec: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncoderCapability"][];
+                };
+            };
+        };
+    };
+    CreateLiveTranscode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiveTranscodeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveTranscodeSession"];
+                };
+            };
+        };
+    };
+    GetLiveTranscodePlaylist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GetLiveTranscodeSegment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Partial Content */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GetLiveTranscodeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveTranscodeStatus"];
+                };
+            };
+        };
+    };
+    ReportLivePlaybackFailure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackFailure"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveTranscodeStatus"];
+                };
+            };
+        };
+    };
+    CloseLiveTranscode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

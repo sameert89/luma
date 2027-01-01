@@ -8,12 +8,25 @@ using Luma.Server.Features.Indexing;
 
 namespace Luma.Server.MediaProcessing;
 
-public sealed class ProcessingException(string code, bool transient = false) : Exception(code)
+public sealed class ProcessingException(string code, bool transient = false, string? diagnostic = null) : Exception(code)
 {
     public string Code { get; } = code;
+    // Tool output is for server logs only. Keep client error codes stable.
+    internal string? Diagnostic { get; } = diagnostic;
+    internal static ProcessingException ToolFailure(string code, int exit, string stderr, IEnumerable<string> args)
+    {
+        var detail = stderr.Trim();
+        foreach (var path in args.Where(Path.IsPathFullyQualified))
+            detail = detail.Replace(path, "<file>", StringComparison.Ordinal);
+        detail = new string(detail.TakeLast(2048).Select(c => char.IsControl(c) ? ' ' : c).ToArray());
+        return new(code, diagnostic: $"exit {exit}: {detail}");
+    }
     public bool Transient { get; } = transient;
 }
-public sealed record MediaMetadata(int Width, int Height, long? DurationMs, string? CapturedAt);
+public sealed record VideoPlaybackMetadata(string? VideoCodec, string? VideoProfile, int? VideoLevel, string? PixelFormat,
+    string? VideoCodecTag, string? AudioCodec, string? AudioProfile, string? Container, string? FrameRate,
+    long? Bitrate, string? ColorTransfer, int? ExtraStreams = null);
+public sealed record MediaMetadata(int Width, int Height, long? DurationMs, string? CapturedAt, VideoPlaybackMetadata? Playback = null);
 public sealed record GeneratedVariant(string Variant, string TemporaryPath, int Width, int Height);
 
 // A job invokes child processes sequentially, within its caller's aggregate and type limits.
@@ -138,15 +151,18 @@ public sealed class MediaProcessor(IndexingOptions options) : IDisposable
     public async Task<MediaMetadata> ProbeAsync(string path, CancellationToken ct)
     {
         var json = await RunAsync(options.FfprobePath, ["-v", "error", "-threads", "1", "-max_alloc", "268435456",
-            "-protocol_whitelist", "file,pipe", "-select_streams", "v:0", "-show_entries",
-            "stream=width,height:stream_tags=creation_time:stream_side_data=rotation:format=duration:format_tags=creation_time", "-of", "json", "-f", VideoDemuxer(path), path], ct);
+            "-protocol_whitelist", "file,pipe", "-show_entries",
+            "stream=codec_type,codec_name,codec_tag_string,profile,level,pix_fmt,width,height,avg_frame_rate,color_transfer:stream_tags=creation_time:stream_side_data=rotation:format=duration,format_name,bit_rate:format_tags=creation_time", "-of", "json", "-f", VideoDemuxer(path), path], ct);
         try
         {
             using var doc = JsonDocument.Parse(json);
-            var stream = doc.RootElement.GetProperty("streams").EnumerateArray().FirstOrDefault();
+            var streams = doc.RootElement.GetProperty("streams").EnumerateArray().ToArray();
+            var stream = streams.FirstOrDefault(x => Text(x, "codec_type") == "video");
+            var audio = streams.FirstOrDefault(x => Text(x, "codec_type") == "audio");
+            if (stream.ValueKind != JsonValueKind.Object) throw new ProcessingException("invalid_media", diagnostic: "ffprobe found no video stream");
             var width = stream.GetProperty("width").GetInt32();
             var height = stream.GetProperty("height").GetInt32();
-            if (width <= 0 || height <= 0) throw new ProcessingException("invalid_media");
+            if (width <= 0 || height <= 0) throw new ProcessingException("invalid_media", diagnostic: "ffprobe reported invalid video dimensions");
             if ((long)width * height > 100_000_000) throw new ProcessingException("dimensions_exceeded");
             if (stream.TryGetProperty("side_data_list", out var sideData))
                 foreach (var side in sideData.EnumerateArray())
@@ -160,24 +176,46 @@ public sealed class MediaProcessor(IndexingOptions options) : IDisposable
                     && double.IsFinite(seconds) && seconds >= 0 && seconds < long.MaxValue / 1000d) duration = (long)(seconds * 1000);
                 captured ??= CaptureTime(format);
             }
-            return new(width, height, duration, captured);
+            var playback = new VideoPlaybackMetadata(Text(stream, "codec_name"), Text(stream, "profile"),
+                stream.TryGetProperty("level", out var level) && level.TryGetInt32(out var levelValue) ? levelValue : null,
+                Text(stream, "pix_fmt"), Text(stream, "codec_tag_string"), Text(audio, "codec_name"), Text(audio, "profile"),
+                Text(format, "format_name"), Text(stream, "avg_frame_rate"),
+                long.TryParse(Text(format, "bit_rate"), CultureInfo.InvariantCulture, out var bitrate) ? bitrate : null,
+                Text(stream, "color_transfer"), streams.Length - 1 - (audio.ValueKind == JsonValueKind.Object ? 1 : 0));
+            return new(width, height, duration, captured, playback);
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException)
-        { throw new ProcessingException("invalid_media"); }
+        { throw new ProcessingException("invalid_media", diagnostic: $"Incomplete ffprobe metadata ({error.GetType().Name})"); }
     }
+    private static string? Text(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() : null;
+
     private static string? CaptureTime(JsonElement element) =>
         element.TryGetProperty("tags", out var tags) && tags.TryGetProperty("creation_time", out var capture)
         && DateTimeOffset.TryParse(capture.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
             ? date.ToUniversalTime().ToString("O") : null;
 
     // Do not auto-detect playlists disguised as supported videos: demuxers must not traverse source references.
-    internal static string VideoDemuxer(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    internal static string VideoDemuxer(string path)
     {
-        ".mp4" or ".m4v" or ".mov" => "mov",
-        ".mkv" or ".webm" => "matroska",
-        ".avi" => "avi",
-        _ => throw new ProcessingException("invalid_media")
-    };
+        var expected = Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".mp4" or ".m4v" or ".mov" => "mov",
+            ".mkv" or ".webm" => "matroska",
+            ".avi" => "avi",
+            _ => throw new ProcessingException("invalid_media", diagnostic: "No allowed demuxer for file extension")
+        };
+        // Some recorders save MPEG transport streams with an MP4 suffix. Require
+        // five aligned packet headers, keeping FFmpeg on an explicit demuxer.
+        if (expected != "mov") return expected;
+        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        Span<byte> header = stackalloc byte[188 * 4 + 4];
+        if (input.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) != header.Length) return expected;
+        for (var i = 0; i < header.Length; i += 188)
+            if (header[i] != 0x47 || (header[i + 3] & 0x30) == 0) return expected;
+        return "mpegts";
+    }
 
     public static async Task<string> RunAsync(string executable, IEnumerable<string> arguments, CancellationToken ct, IReadOnlyDictionary<string, string>? environmentOverrides = null)
     {
@@ -199,7 +237,14 @@ public sealed class MediaProcessor(IndexingOptions options) : IDisposable
         {
             await Task.WhenAll(output, errors, process.WaitForExitAsync(ct));
             ct.ThrowIfCancellationRequested();
-            if (process.ExitCode != 0) throw new ProcessingException("invalid_media");
+            if (process.ExitCode != 0)
+            {
+                var args = process.StartInfo.ArgumentList;
+                var format = args.IndexOf("-f");
+                var demuxer = format >= 0 && format + 1 < args.Count ? args[format + 1] : "auto";
+                var failure = ProcessingException.ToolFailure("invalid_media", process.ExitCode, await errors, args);
+                throw new ProcessingException(failure.Code, diagnostic: $"{Path.GetFileName(executable)} format={demuxer} {failure.Diagnostic}");
+            }
             return await output;
         }
         finally { Kill(process); await process.WaitForExitAsync(CancellationToken.None); }

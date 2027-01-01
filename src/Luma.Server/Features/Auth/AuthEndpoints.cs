@@ -82,7 +82,8 @@ public static class AuthEndpoints
         }
         if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
             MutationAccess.CheckOrigin(context.Request);
-        if (endpoint?.Metadata.GetMetadata<PublicAuth>() is not null || service.IsAuthenticated(context) ||
+        if (endpoint?.Metadata.GetMetadata<PublicAuth>() is not null ||
+            endpoint?.Metadata.GetMetadata<Luma.Server.Features.Transcoding.StreamLinkEndpoints.PublicStream>() is not null || service.IsAuthenticated(context) ||
             (random && await service.BasicAsync(context.Request.Headers.Authorization.ToString(), context.RequestAborted)))
         {
             await next(context);

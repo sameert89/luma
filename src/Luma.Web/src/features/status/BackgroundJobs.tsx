@@ -46,7 +46,7 @@ export function BackgroundJobsButton({ libraryId, compact = false }: { libraryId
     if (!tasks.data) return
     const changed = tasks.data.some(
       task =>
-        ['copy', 'move', 'mkdir', 'recycle', 'delete', 'restore', 'purge', 'upload'].includes(task.kind) &&
+        ['copy', 'move', 'mkdir', 'recycle', 'delete', 'restore', 'purge', 'upload', 'transcode'].includes(task.kind) &&
         task.state === 'completed' &&
         previous.current !== null &&
         previous.current.get(task.id) !== 'completed',

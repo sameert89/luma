@@ -1,5 +1,6 @@
 using Luma.Server.Features.Storage;
 using Dapper;
+using Luma.Server.Features.Transcoding;
 using Luma.Server.Features.Files;
 using Luma.Server.Features.Uploads;
 using Luma.Server.Features.Panels;
@@ -11,7 +12,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Luma.Server.Features.Status;
 
-public sealed record BackgroundTask(string Id, string Kind, string State, string CreatedAt, long Processed, long Failed, long Pending, string? Scope = null);
+public sealed record BackgroundTask(string Id, string Kind, string State, string CreatedAt, long Processed, long Failed, long Pending, string? Scope = null, TranscodeJob? Transcode = null);
 public static class TaskEndpoints
 {
     public static void MapTasks(this IEndpointRouteBuilder app)
@@ -23,6 +24,7 @@ public static class TaskEndpoints
             await using var db = await database.OpenAsync(ct);
             using var tx = db.BeginTransaction();
             await db.ExecuteAsync(new CommandDefinition($"""
+                UPDATE TranscodeJobs SET QueueDismissed=1 WHERE State IN ('completed','cancelled','failed','skipped');
                 UPDATE DuplicateScans SET QueueDismissed=1 WHERE QueueDismissed=0 AND State NOT IN ('queued','running');
                 UPDATE ComicJobs SET QueueDismissed=1 WHERE State IN ('completed','failed','cancelled');
                 UPDATE UploadSessions SET QueueDismissed=1 WHERE State IN ('completed','cancelled');
@@ -35,6 +37,14 @@ public static class TaskEndpoints
         }).WithName("ClearFinishedBackgroundTasks");
         app.MapPost("/api/tasks/{id}/clear", async (string id, Database database, MutationAccess access, HttpContext context, CancellationToken ct) =>
         {
+            if (id.StartsWith("transcode-", StringComparison.Ordinal))
+            {
+                MutationAccess.CheckOrigin(context.Request);
+                await using var transcodeDb = await database.OpenAsync(ct);
+                if (await transcodeDb.ExecuteAsync(new CommandDefinition("UPDATE TranscodeJobs SET QueueDismissed=1 WHERE Id=@key AND State IN ('completed','cancelled','failed','skipped')", new { key = id[10..] }, cancellationToken: ct)) == 0)
+                    throw new ApiRequestException(409, "conflict", "Only finished conversions can be cleared.");
+                return TypedResults.NoContent();
+            }
             if (id.StartsWith("upload-", StringComparison.Ordinal))
             {
                 access.Authorize(context);
@@ -65,8 +75,14 @@ public static class TaskEndpoints
                 throw new ApiRequestException(409, "conflict", "Only finished tasks can be cleared. Cancel it first.");
             return TypedResults.NoContent();
         }).WithName("ClearBackgroundTask");
-        app.MapPost("/api/tasks/{id}/cancel", async (string id, DuplicateScans duplicates, MetadataJobs jobs, Database database, FileOperations operations, UploadSessions uploads, MutationAccess access, HttpContext context, CancellationToken ct) =>
+        app.MapPost("/api/tasks/{id}/cancel", async (string id, DuplicateScans duplicates, MetadataJobs jobs, Database database, FileOperations operations, UploadSessions uploads, TranscodeJobQueue transcodes, MutationAccess access, HttpContext context, CancellationToken ct) =>
         {
+            if (id.StartsWith("transcode-", StringComparison.Ordinal))
+            {
+                MutationAccess.CheckOrigin(context.Request);
+                await transcodes.CancelAsync(id[10..], false, ct);
+                return Results.NoContent();
+            }
             if (id.StartsWith("upload-", StringComparison.Ordinal))
             {
                 access.Authorize(context);
@@ -98,8 +114,13 @@ public static class TaskEndpoints
             return Results.Accepted($"/api/jobs/{key}", new JobAccepted(key));
         }).WithName("CancelBackgroundTask");
         // Queue again always creates a new task; the old record stays terminal and leaves the list.
-        app.MapPost("/api/tasks/{id}/queue", async (string id, DuplicateScans duplicates, Database database, MetadataJobs jobs, ScanWorker worker, ComicLibrary comics, MutationAccess access, HttpContext context, CancellationToken ct) =>
+        app.MapPost("/api/tasks/{id}/queue", async (string id, DuplicateScans duplicates, Database database, MetadataJobs jobs, ScanWorker worker, ComicLibrary comics, TranscodeJobQueue transcodes, MutationAccess access, HttpContext context, CancellationToken ct) =>
         {
+            if (id.StartsWith("transcode-", StringComparison.Ordinal))
+            {
+                access.Authorize(context);
+                return Results.Accepted(value: await transcodes.RetryAsync(id[10..], ct));
+            }
             var (kind, key) = Parse(id);
             if (kind == "duplicate")
             {
@@ -140,7 +161,7 @@ public static class TaskEndpoints
             // cleared from the queue; such a scan is listed again while that work runs, or it would be invisible.
             // Computed columns report no type when SQLite has no row to infer from (an empty or
             // freshly cleared queue), so rows map by property rather than by constructor.
-            return TypedResults.Ok((await db.QueryAsync<TaskRow>(new CommandDefinition($"""
+            var rows = (await db.QueryAsync<TaskRow>(new CommandDefinition($"""
                 SELECT * FROM (
                 SELECT 'metadata-'||j.Id Id,j.Kind,CASE WHEN j.State='failed' AND j.FailureCode='interrupted' THEN 'interrupted' ELSE j.State END State,j.CreatedAt,j.Processed,j.Failed,0 Pending,
                   COALESCE(NULLIF(f.RelativePath,''),l.Name,(SELECT FileName FROM Media WHERE Id=json_extract(j.Request,'$.MediaIds[0]')),'Filtered library') Scope
@@ -175,11 +196,20 @@ public static class TaskEndpoints
                 FROM (SELECT * FROM DuplicateScans WHERE QueueDismissed=0 ORDER BY CASE WHEN State IN ('queued','running') THEN 0 ELSE 1 END,Id DESC LIMIT 50) d
                 JOIN Libraries l ON l.Id=d.LibraryId
                 UNION ALL
+                SELECT 'transcode-'||Id,'transcode',CASE WHEN State='publishing' THEN CASE WHEN Stage='needsAttention' THEN 'needsAttention' ELSE 'finalizing' END WHEN State='cancelling' THEN 'running' ELSE State END,CreatedAt,
+                  CAST(COALESCE(Percent,0) AS INTEGER),CASE WHEN State='failed' THEN 1 ELSE 0 END,100-CAST(COALESCE(Percent,0) AS INTEGER),FileName
+                FROM (SELECT * FROM TranscodeJobs WHERE QueueDismissed=0 ORDER BY CASE WHEN State IN ('running','publishing','cancelling') THEN 0 WHEN State='queued' THEN 1 ELSE 2 END,Priority DESC,CreatedAt DESC LIMIT 50)
+                UNION ALL
                 SELECT 'comic-'||Id,'comics',State,CreatedAt,Processed,Failed,0,COALESCE(Source,'Comic archive discovery')
                 FROM (SELECT * FROM ComicJobs WHERE QueueDismissed=0 ORDER BY CASE WHEN State IN ('queued','running') THEN 0 ELSE 1 END,Id DESC LIMIT 50)
                 ) ORDER BY CASE WHEN State IN ('queued','running','reserved','deleting','published','finalizing') THEN 0
                     WHEN State IN ('needsAttention','waitingForClient','paused') THEN 1 ELSE 2 END,CreatedAt DESC LIMIT 100
-                """, cancellationToken: ct))).Select(x => new BackgroundTask(x.Id, x.Kind, x.State, x.CreatedAt, x.Processed, x.Failed, x.Pending, x.Scope)).ToArray());
+                """, cancellationToken: ct))).AsList();
+            // Attach progress in a single bounded query instead of having each task row poll its own endpoint.
+            var ids = rows.Where(x => x.Kind == "transcode").Select(x => x.Id[10..]).ToArray();
+            var conversions = ids.Length == 0 ? new Dictionary<string, TranscodeJob>() :
+                (await db.QueryAsync<TranscodeJob>(new CommandDefinition("SELECT * FROM TranscodeJobs WHERE Id IN @ids", new { ids }, cancellationToken: ct))).ToDictionary(x => "transcode-" + x.Id);
+            return TypedResults.Ok(rows.Select(x => new BackgroundTask(x.Id, x.Kind, x.State, x.CreatedAt, x.Processed, x.Failed, x.Pending, x.Scope, conversions.GetValueOrDefault(x.Id))).ToArray());
         }).WithName("GetBackgroundTasks");
     }
     private sealed class TaskRow

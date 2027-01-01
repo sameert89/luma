@@ -1,4 +1,7 @@
+import { SelectionTranscode } from '../features/transcoding/TranscodeForm'
 import { Administration } from '../features/auth/Auth'
+import { StreamLinkSettings } from '../features/transcoding/StreamLinkSettings'
+import { TranscodeSettings } from '../features/transcoding/TranscodeSettings'
 import { flickFilters } from '../features/browse/flickFilters'
 import { bytes } from '../features/storage/chart'
 import { startUploadRecovery } from '../features/uploads/uploadQueue'
@@ -13,7 +16,7 @@ import { useAppearance, AppearanceBackdrop, AppearanceSettings, AppIntroduction 
 import { AppSwitcher, type Experience } from './navigation/AppSwitcher'
 import { readExperience, saveExperience, sectionPath } from './navigation/experienceState'
 import { FileAccess } from '../features/files/FileAccess'
-import { FileToolbar, FileManagementButton, RecycleBinSettings } from '../features/files/FileToolbar'
+import { FileToolbar, FileManagementButton } from '../features/files/FileToolbar'
 import { SettingsSection } from '../components/ui/SettingsSection'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -36,7 +39,7 @@ import {
 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { BottomNavigation, type NavigationItem } from '../components/ui/BottomNavigation'
-import { Button } from '../components/ui/Button'
+
 import { Checkbox, IconButton, QuietButton, QuietLink } from '../components/ui/Controls'
 import { Modal, isModalHistoryClosing } from '../components/ui/Modal'
 import { SearchHeader, type SearchSuggestion } from '../components/ui/SearchHeader'
@@ -110,6 +113,8 @@ function readFilters(): Filters {
     'libraryId',
     'folderId',
     'fileId',
+    'minDurationSeconds',
+    'maxDurationSeconds',
     'minSizeBytes',
     'maxSizeBytes',
     'minWidth',
@@ -1039,10 +1044,6 @@ export function App() {
           scope={`${section}:${queryString(filters)}`}
           suggestionsUrl={suggestionParams ? '/api/search/suggestions?' + suggestionParams : undefined}
           hideSearch={section === 'storage' || section === 'settings' || section === 'help'}
-          onAdministration={() => {
-            navigateSection('settings')
-            setSettingsAnchor('administration')
-          }}
           onSettings={section !== 'settings' && section !== 'help' ? () => navigateSection('settings') : undefined}
           actions={
             section === 'settings' ? (
@@ -1136,17 +1137,12 @@ export function App() {
               <Panels
                 logo={<AppSwitcher active="panels" onSelect={switchExperience} applications={applications} />}
                 onSettings={() => navigateSection('settings')}
-                onAdministration={() => {
-                  navigateSection('settings')
-                  setSettingsAnchor('administration')
-                }}
                 showJobs={showBackgroundJobs}
               />
             </Suspense>
           ) : section === 'settings' ? (
-            <div className="overflow-auto scroll-py-2" data-scroll-restore>
+            <div className="overflow-auto scroll-py-2 *:mx-auto *:w-full *:max-w-5xl" data-scroll-restore>
               <div className="flex flex-wrap gap-2 border-b border-line px-5 py-4">
-                <RecycleBinSettings />
                 <QuietLink
                   data-help-entry
                   href={`?${helpParams}`}
@@ -1178,6 +1174,8 @@ export function App() {
                   {t('app:app.gallery')}
                 </h2>
                 <AlbumCoverSettings />
+                <StreamLinkSettings />
+                <TranscodeSettings />
                 <SettingsSection
                   title={t('app:app.randomMediaURL')}
                   description={t('app:app.generateAReusableRandomMediaLinkUsingYourGallery')}
@@ -1192,22 +1190,32 @@ export function App() {
                 </SettingsSection>
                 <HiddenFolders />
               </section>
-              <section id="settings-flick" className="scroll-mt-4">
-                <h2 className="border-b border-line px-5 py-6 text-3xl font-bold text-accent">{t('app:app.flick')}</h2>
-                <ReelsSortSettings />
-                <p className="px-5 pb-5 text-sm text-muted">{t('app:app.playbackMuteAndAutoScrollControlsAreInThe')}</p>
-              </section>
-              <section id="settings-panels" className="scroll-mt-4">
-                <h2 className="border-b border-line px-5 py-6 text-3xl font-bold text-accent">{t('app:app.panels')}</h2>
-                <SettingsSection
-                  title={t('app:app.comicLocationsAndReader')}
-                  description={t('app:app.chooseComicLocationsWithinYourConfiguredLibrariesSavedReading')}
-                >
-                  <QuietButton onClick={() => switchExperience('panels')}>
-                    {t('app:app.manageComicLocationsInPanels')}
-                  </QuietButton>
-                </SettingsSection>
-              </section>
+              {applications?.flickEnabled !== false && (
+                <section id="settings-flick" className="scroll-mt-4">
+                  <h2 className="border-b border-line px-5 py-6 text-3xl font-bold text-accent">
+                    {t('app:app.flick')}
+                  </h2>
+                  <ReelsSortSettings />
+                  <p className="px-5 pb-5 text-sm text-muted">
+                    {t('app:app.playbackMuteAndAutoScrollControlsAreInThe')}
+                  </p>
+                </section>
+              )}
+              {applications?.panelsEnabled !== false && (
+                <section id="settings-panels" className="scroll-mt-4">
+                  <h2 className="border-b border-line px-5 py-6 text-3xl font-bold text-accent">
+                    {t('app:app.panels')}
+                  </h2>
+                  <SettingsSection
+                    title={t('app:app.comicLocationsAndReader')}
+                    description={t('app:app.chooseComicLocationsWithinYourConfiguredLibrariesSavedReading')}
+                  >
+                    <QuietButton onClick={() => switchExperience('panels')}>
+                      {t('app:app.manageComicLocationsInPanels')}
+                    </QuietButton>
+                  </SettingsSection>
+                </section>
+              )}
               <SettingsSection
                 title={t('app:app.about')}
                 description={t('app:app.versionAndProjectInformationForThisLumaInstallation')}
@@ -1310,7 +1318,7 @@ export function App() {
                           >
                             {selecting ? <Check className="size-4" /> : <CopyCheck className="size-4" />}
                           </IconButton>
-                          {(section === 'library' || section === 'search') && (
+                          {!selecting && (section === 'library' || section === 'search') && (
                             <FileManagementButton
                               libraryId={filters.libraryId}
                               active={fileManaging}
@@ -1330,49 +1338,53 @@ export function App() {
                               )}
                             </IconButton>
                           )}
-                          <GalleryActions
-                            folder={section === 'library' ? folders.data?.current : undefined}
-                            libraryName={library?.name}
-                            ancestors={folders.data?.ancestors}
-                            onHidden={() =>
-                              apply({ ...filters, folderId: folders.data?.current.parentId ?? undefined })
-                            }
-                            onSlideshow={() => void startSlideshow()}
-                            onRefresh={() => {
-                              setRefresh(value => value + 1)
-                              void refreshView()
-                            }}
-                            filtersVisible={filtersVisible}
-                            onToggleFilters={toggleFilters}
-                            onFilters={() => setFilterOpen(true)}
-                            onClearFilters={() => apply({}, section)}
-                          />
+                          {!selecting && (
+                            <GalleryActions
+                              folder={section === 'library' ? folders.data?.current : undefined}
+                              libraryName={library?.name}
+                              ancestors={folders.data?.ancestors}
+                              onHidden={() =>
+                                apply({ ...filters, folderId: folders.data?.current.parentId ?? undefined })
+                              }
+                              onSlideshow={() => void startSlideshow()}
+                              onRefresh={() => {
+                                setRefresh(value => value + 1)
+                                void refreshView()
+                              }}
+                              filtersVisible={filtersVisible}
+                              onToggleFilters={toggleFilters}
+                              onFilters={() => setFilterOpen(true)}
+                              onClearFilters={() => apply({}, section)}
+                            />
+                          )}
                         </>
                       )}
                     </div>
                   </div>
-                  {showGallery && (fileManaging || clipboard) && (
-                    <FileToolbar
-                      libraryId={filters.libraryId}
-                      folderId={
-                        filters.folders?.length
-                          ? undefined
-                          : (filters.folderId ?? folders.data?.current.id ?? library?.rootFolderId ?? undefined)
-                      }
-                      selected={selected}
-                      selectedFolders={selectedFolders}
-                      onClipboard={() => {
-                        setSelected(new Set())
-                        setSelectedFolders(new Set())
-                        setSelecting(false)
-                      }}
-                      onQueued={() => {
-                        setSelected(new Set())
-                        setSelectedFolders(new Set())
-                        setSelecting(false)
-                      }}
-                    />
-                  )}
+                  {showGallery &&
+                    (selecting ? selected.size + selectedFolders.size > 0 : fileManaging || clipboard) && (
+                      <FileToolbar
+                        compact={selecting}
+                        libraryId={filters.libraryId}
+                        folderId={
+                          filters.folders?.length
+                            ? undefined
+                            : (filters.folderId ?? folders.data?.current.id ?? library?.rootFolderId ?? undefined)
+                        }
+                        selected={selected}
+                        selectedFolders={selectedFolders}
+                        onClipboard={() => {
+                          setSelected(new Set())
+                          setSelectedFolders(new Set())
+                          setSelecting(false)
+                        }}
+                        onQueued={() => {
+                          setSelected(new Set())
+                          setSelectedFolders(new Set())
+                          setSelecting(false)
+                        }}
+                      />
+                    )}
                   {section === 'library' && folders.data && (
                     <>
                       {folders.data.ancestors.length > 0 && (
@@ -1398,16 +1410,22 @@ export function App() {
                     </>
                   )}
                   {(selected.size > 0 || selectedFolders.size > 0) && (
-                    <div className="flex items-center gap-3 rounded-2xl bg-surface p-3">
-                      <p className="text-sm">
+                    <div className="flex min-w-0 items-center gap-1 rounded-2xl bg-surface px-2 py-1">
+                      <p className="mr-auto min-w-0 truncate text-sm">
                         {t('app:app.selected', {
                           count: selected.size + selectedFolders.size,
                         })}
                       </p>
-                      <Button className="min-h-10" disabled={!selected.size} onClick={() => setBulkOpen(true)}>
-                        <Tag className="mr-2 size-4" />
-                        {t('app:app.editTags')}
-                      </Button>
+                      <IconButton
+                        label={t('app:app.editTags')}
+                        disabled={!selected.size}
+                        onClick={() => setBulkOpen(true)}
+                      >
+                        <Tag className="size-4" />
+                      </IconButton>
+                      {selected.size > 0 && (
+                        <SelectionTranscode mediaIds={[...selected]} libraryId={filters.libraryId} />
+                      )}
                       <IconButton
                         label={t('app:app.clearSelection')}
                         onClick={() => {

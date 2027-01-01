@@ -499,7 +499,7 @@ public sealed class ScanWorker(Database database, IndexingOptions options, ILogg
             "SELECT Id FROM Folders WHERE LibraryId=@Id AND PathKey=@key", new { root.Id, key }, tx, cancellationToken: ct));
         if (existing is { } id)
         {
-            await db.ExecuteAsync(new CommandDefinition("UPDATE Folders SET LastSeenScanId=@scanId,RelativePath=@path,Missing=0 WHERE Id=@id", new { scanId, path, id }, tx, cancellationToken: ct));
+            await db.ExecuteAsync(new CommandDefinition("UPDATE Folders SET LastSeenScanId=@scanId,RelativePath=@path,Missing=0,Recycled=0 WHERE Id=@id", new { scanId, path, id }, tx, cancellationToken: ct));
             folders[key] = id;
             return id;
         }

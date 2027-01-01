@@ -1,4 +1,5 @@
 import { MediaFileMenu } from '../files/MediaFileMenu'
+import { CompatibilityBadge } from '../transcoding/CompatibilityBadge'
 import { t } from '../../lib/i18n'
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -80,7 +81,9 @@ export function Gallery({
               page.items.some(item => !['ready', 'failed'].includes(item.thumbnail.status)),
             )
           ? 3000
-          : false,
+          : state.state.data?.pages.some(page => page.items.some(item => item.videoProbePending))
+            ? 15000
+            : false,
   })
   // Load the indexed page before asking the server to probe/refresh the source folder.
   // A resumed PWA must not compete with its own background indexing request.
@@ -436,7 +439,7 @@ export function Gallery({
                             className="size-12 shrink-0 rounded object-cover bg-canvas"
                           />
                           <span className="min-w-0 flex-1">
-                            <span title={item.fileName} className="line-clamp-3 break-all text-sm font-medium">
+                            <span title={item.fileName} className="block truncate text-sm font-medium">
                               {item.fileName}
                             </span>
                             <span className="block truncate text-xs text-muted lg:hidden">
@@ -454,7 +457,8 @@ export function Gallery({
                             {new Date(item.modifiedAt).toLocaleDateString()}
                           </span>
                         </button>
-                        <div className="flex w-10 shrink-0 justify-center">
+                        {!selecting && <CompatibilityBadge item={item} onOpen={() => onOpen(item)} />}
+                        <div className="mr-2 flex w-11 shrink-0 justify-center">
                           {selecting ? (
                             <Checkbox
                               aria-label={t('browse:gallery.select', { value1: item.fileName })}
@@ -527,6 +531,13 @@ export function Gallery({
                           <Heart
                             className="pointer-events-none absolute right-12 top-2 size-4 fill-accent text-accent"
                             aria-label={t('browse:gallery.liked')}
+                          />
+                        )}
+                        {!selecting && !selected.has(item.id) && (
+                          <CompatibilityBadge
+                            item={item}
+                            onOpen={() => onOpen(item)}
+                            className="absolute left-1 top-1"
                           />
                         )}
                         {!selecting && (

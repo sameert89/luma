@@ -143,3 +143,58 @@ it('explains what stopping indexing means before cancelling it', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Stop indexing' }))
   expect(await screen.findByRole('article', { name: 'Indexing, Cancelled' })).toBeVisible()
 })
+
+it('shows conversion speed and ETA from the global task response and prioritizes queued conversions', async () => {
+  const conversion = {
+    id: 'job',
+    batchId: 'batch',
+    state: 'running',
+    stage: 'encoding',
+    percent: 42,
+    fps: 40,
+    speed: 2,
+    etaSeconds: 75,
+    sourceBytes: 1_000_000,
+    encoder: 'libx264',
+  }
+  let state = 'running'
+  const fetcher = vi.fn((url: string) => {
+    if (url.endsWith('/prioritize')) return Promise.resolve(new Response(null, { status: 204 }))
+    return Promise.resolve(
+      new Response(
+        JSON.stringify(
+          url === '/api/tasks'
+            ? [
+                {
+                  ...task('transcode-job', state, 'transcode'),
+                  scope: 'clip.mkv',
+                  transcode: { ...conversion, state, stage: state === 'queued' ? 'queued' : 'encoding' },
+                },
+              ]
+            : {},
+        ),
+      ),
+    )
+  })
+  vi.stubGlobal('fetch', fetcher)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  render(
+    <QueryClientProvider client={client}>
+      <TaskQueue />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('clip.mkv')).toBeVisible()
+  expect(screen.getByLabelText('Conversion progress')).toHaveAttribute('value', '42')
+  expect(screen.getByText(/libx264 · 40 fps · 2.00×/)).toBeVisible()
+  expect(screen.getByText(/1:15 remaining/)).toBeVisible()
+  state = 'queued'
+  await client.invalidateQueries({ queryKey: ['tasks'] })
+  expect(await screen.findByRole('button', { name: 'Move to front' })).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Move to front' }))
+  await waitFor(() =>
+    expect(fetcher).toHaveBeenCalledWith(
+      '/api/transcodes/jobs/job/prioritize',
+      expect.objectContaining({ method: 'POST' }),
+    ),
+  )
+})

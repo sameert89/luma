@@ -332,5 +332,50 @@ an HttpOnly, SameSite=Strict cookie (Secure over HTTPS); only token hashes are
 held in server memory. Restart, password change and recovery revoke sessions.
 The API middleware gates every API route, including thumbnails, originals,
 streams, writes and administrative operations. The public auth endpoints are
-explicitly marked; random media is the only configurable exception. See the
+explicitly marked. Random media has an opt-in anonymous mode, and the dedicated
+external stream endpoint accepts only a short-lived, video-scoped bearer link.
+The original-media endpoint remains protected. See the
 README for deployment, TLS, recovery and integration guidance.
+
+## Transcoding (2.1)
+
+Explicitly requested live and permanent conversions share a server-side FFmpeg
+planner, capability detector, admission scheduler and output validator. The
+planner distinguishes remuxing/audio conversion from video encoding, chooses
+codec-specific quality settings, preserves aspect ratio and avoids upscaling.
+Capabilities are determined by a real test encode and decode, not simply by
+FFmpeg's list of compiled encoders. Auto mode may fall back from a failed
+hardware encode to verified software encoding. The scheduler reserves live
+capacity when multiple jobs are allowed and uses Linux CPU accounting to
+avoid admitting more batch work under load. A single-slot host cannot preempt
+an already running conversion. Browsing remains entirely independent of the
+encoder; only explicit jobs and indexing can read original video bytes.
+
+Permanent conversion is deliberately separate from live segment generation:
+the durable SQLite queue stores a source fingerprint, options, destination,
+batch identity, progress and output identity. An explicit preview uses only
+indexed metadata and cached library write availability; batches are limited to
+500 selected videos, with a global admission cap of 2,000 active conversions.
+A fixed number of workers share the live admission controller. Interrupted
+encodes return to the queue on restart; a cancellation does not alter the
+original. An already-journaled publication cannot be cancelled as an encode.
+
+The encoder writes to an application-owned cache file, probes the result and
+checks decodability at representative positions before copying it to a
+library-owned staging location. The source fingerprint and destination are
+rechecked before publication. A single durable transaction records the staged
+output as an upload publication, reserves the original for recycling when
+requested, and links the job to the file-operation journal. The existing
+file-operation worker publishes without overwriting an unrelated file, retains
+the original in the recycle bin for replacement, and indexes only the newly
+published path. It copies tags and preference, and transfers watch progress
+when replacing; the conversion completes when publication reconciliation
+commits. Failed or ambiguous publication is surfaced as a recoverable
+operation rather than silently retried. Disk space is reclaimed only when the
+recycled original is purged.
+
+The initial permanent encoder maps the primary video and audio streams.
+Replacement of a source with extra streams requires explicit track-loss
+consent. Estimated target size uses single-pass average bitrate plus an
+overhead allowance; output size is verified and measured after encoding, not
+guaranteed in advance. The save-space preset skips outputs that are not smaller.

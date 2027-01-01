@@ -27,6 +27,8 @@ public sealed record MediaQuery
     [FromQuery(Name = "extension")] public string[]? Extension { get; init; }
     [FromQuery(Name = "dateFrom")] public string? DateFrom { get; init; }
     [FromQuery(Name = "dateTo")] public string? DateTo { get; init; }
+    [FromQuery(Name = "minDurationSeconds")] public long? MinDurationSeconds { get; init; }
+    [FromQuery(Name = "maxDurationSeconds")] public long? MaxDurationSeconds { get; init; }
     [FromQuery(Name = "minSizeBytes")] public long? MinSizeBytes { get; init; }
     [FromQuery(Name = "maxSizeBytes")] public long? MaxSizeBytes { get; init; }
     [FromQuery(Name = "orientation")] public string? Orientation { get; init; }
@@ -51,6 +53,8 @@ public sealed record MediaQuery
         if (FileId <= 0 || Folders is { Length: > 0 } && (FolderId.HasValue || Folders.Length > 50 || Folders.Any(id => id <= 0)))
             throw ApiRequestException.Invalid("Check the selected folders and file.");
         if (Limit is < 1 or > 200 || LibraryId <= 0 || FolderId <= 0 || MinSizeBytes < 0 || MaxSizeBytes < 0
+            || MinDurationSeconds is < 0 or > long.MaxValue / 1000 || MaxDurationSeconds is < 0 or > long.MaxValue / 1000
+            || MinDurationSeconds > MaxDurationSeconds
             || MinSizeBytes > MaxSizeBytes || MinWidth <= 0 || MinHeight <= 0 || Width <= 0 || Height <= 0
             || Width < MinWidth || Height < MinHeight || Tagged == false && (Tag?.Length > 0 || !string.IsNullOrWhiteSpace(CollectionTag)))
             throw ApiRequestException.Invalid("Check the filter ranges.");
@@ -134,6 +138,8 @@ public sealed record MediaQuery
         Add("m.Id IN (SELECT mt.MediaId FROM MediaTags mt JOIN Tags t ON t.Id=mt.TagId WHERE t.NormalizedKey=@collectionTag)", "collectionTag", CollectionTag);
         Add("m.Preference=@preference", "preference", Preference);
         Add("m.Orientation=@orientation", "orientation", Orientation);
+        Add("m.DurationMs>=@minDuration", "minDuration", MinDurationSeconds * 1000);
+        Add("m.DurationMs<=@maxDuration", "maxDuration", MaxDurationSeconds * 1000);
         Add("m.SizeBytes>=@minSize", "minSize", MinSizeBytes); Add("m.SizeBytes<=@maxSize", "maxSize", MaxSizeBytes);
         Add("m.Width>=@minWidth", "minWidth", MinWidth); Add("m.Height>=@minHeight", "minHeight", MinHeight);
         Add("m.Width=@width", "width", Width); Add("m.Height=@height", "height", Height);

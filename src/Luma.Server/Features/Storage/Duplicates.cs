@@ -11,6 +11,7 @@ namespace Luma.Server.Features.Storage;
 public sealed record ScanBatch(long Next, int Checked, int Skipped, bool More);
 public sealed record DuplicateCopy(long Id, long FolderId, string RelativePath, long SizeBytes, long SourceRevision);
 public sealed record DuplicateGroup(string Hash, long ExtraBytes, long Count, DuplicateCopy[] Copies);
+public sealed record DuplicateCandidate(long Id, long KeepId, string Hash, long SizeBytes);
 public sealed record Cleanup(long LibraryId, long RemoveId, long KeepId, string Hash, bool Permanent);
 public sealed record CleanupResult(long RemoveId, string? OperationId, string? Error);
 public sealed record DuplicateCleanupStatus(string Id, string Source, string State);
@@ -99,6 +100,31 @@ internal static class Duplicates
             """, new { libraryId, kind, extra, hash, limit = limit ?? 10 }, cancellationToken: ct));
         return rows.GroupBy(x => (x.Hash, x.Extra, x.Count)).Select(g => new DuplicateGroup(g.Key.Hash, g.Key.Extra,
             g.Key.Count, g.Select(x => new DuplicateCopy(x.Id, x.Folder, x.Path, x.Size, x.Revision)).ToArray())).ToArray();
+    }
+
+    // Read a compact review snapshot before any mutations. Include groups beyond
+    // the display limit and copies beyond the first 100 in a group.
+    internal static async Task<DuplicateCandidate[]> CandidatesAsync(Database database, long libraryId, string kind, long after, CancellationToken ct)
+    {
+        if (after < 0 || kind is not ("all" or "image" or "video")) throw ApiRequestException.Invalid();
+        await using var db = await database.OpenAsync(ct);
+        using var interrupt = ct.Register(() => SQLitePCL.raw.sqlite3_interrupt(db.Handle));
+        var rows = await db.QueryAsync<(long Id, long KeepId, string Hash, long SizeBytes)>(new CommandDefinition($"""
+            WITH page AS MATERIALIZED (
+                SELECT m.Id,h.Xxh128,m.SizeBytes FROM StorageHashes h
+                CROSS JOIN Media m ON m.Id=h.MediaId AND m.SourceRevision=h.Revision
+                WHERE h.MediaId>@after AND {Visible} AND (@kind='all' OR m.MediaType=@kind)
+                  AND EXISTS (SELECT 1 FROM StorageHashes other WHERE other.Xxh128=h.Xxh128 AND other.MediaId<>h.MediaId)
+                ORDER BY h.MediaId LIMIT 500
+            )
+            SELECT p.Id,(
+                SELECT m.Id FROM StorageHashes h INDEXED BY IX_StorageHashes_GroupRevision
+                CROSS JOIN Media m ON m.Id=h.MediaId AND m.SourceRevision=h.Revision
+                WHERE h.Xxh128=p.Xxh128 AND m.SizeBytes=p.SizeBytes AND {Visible} AND (@kind='all' OR m.MediaType=@kind)
+                ORDER BY length(m.RelativePath),m.Id LIMIT 1
+            ) KeepId,hex(p.Xxh128) Hash,p.SizeBytes FROM page p ORDER BY p.Id
+            """, new { libraryId, kind, after }, cancellationToken: ct));
+        return rows.Select(x => new DuplicateCandidate(x.Id, x.KeepId, x.Hash, x.SizeBytes)).ToArray();
     }
 
     internal static async Task<CleanupResult[]> QueueBatchAsync(Cleanup[] requests, Database database, FileOperations operations, CancellationToken ct)

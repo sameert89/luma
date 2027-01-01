@@ -302,7 +302,9 @@ public sealed class MediaBrowser(Database database, CursorSigner cursors)
             }
             return new MediaSummary(row.Id, row.LibraryId, row.FolderId, row.FileName, row.MediaType, row.Extension, row.SizeBytes, row.Width, row.Height, row.DurationMs,
                 row.ModifiedAt, row.EffectiveDate, row.CapturedAt, row.Preference, row.Availability, Variant("thumbnail"), Variant(row.MediaType == "image" ? "preview" : "poster"),
-                tags[row.Id].Select(x => new TagSummary(x.Id, x.Name)).ToArray(), WatchProgress: progress.GetValueOrDefault(row.Id));
+                tags[row.Id].Select(x => new TagSummary(x.Id, x.Name)).ToArray(), WatchProgress: progress.GetValueOrDefault(row.Id),
+                VideoPlayback: row.VideoPlaybackJson is null ? null : JsonSerializer.Deserialize<Luma.Server.MediaProcessing.VideoPlaybackMetadata>(row.VideoPlaybackJson),
+                VideoProbePending: row.MediaType == "video" && row.ProcessingStatus == "ready" && row.Availability == "present" && row.VideoProbeRevision is null);
         }).ToArray();
     }
     // Tag grouping lists a row once per tag, so a row remembers the group it was listed under.

@@ -1,0 +1,2 @@
+# Coolify wrapper: use the image built and tested by GitHub Actions.
+FROM ghcr.io/sameert89/luma:dev

@@ -38,6 +38,9 @@ for attempt in $(seq 1 60); do
     if curl --cacert "$temp/cert.pem" --fail --silent "$base/healthz" >/dev/null; then break; fi
     sleep 2
 done
+# Coolify probes the backend from inside its container, even with TLS at the proxy.
+test "$(docker exec luma-proxy-backend curl --silent --show-error --max-time 5 \
+    --output /dev/null --write-out '%{http_code}' http://127.0.0.1:5080/healthz)" = 204
 request() { curl --cacert "$temp/cert.pem" --silent --show-error "$@"; }
 request --fail "$base/api/auth/profile" | python3 -c 'import json,sys; assert json.load(sys.stdin)["setupRequired"]'
 test "$(request -o /dev/null -w '%{http_code}' "$base/api/status")" = 401
