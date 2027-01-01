@@ -211,7 +211,8 @@
     "other": "Others",
     "files": "Files",
     "refresh": "Refresh storage",
-    "partial": "Queued {{done}} of {{total}}. Check Background jobs before retrying.",
+    "partial": "Run a full library scan to include unsupported files in Others.",
+    "partialCleanup": "Queued {{done}} of {{total}}. Check Background jobs before retrying.",
     "loading": "Loading storage…",
     "indexed": "Indexed",
     "remaining": "Remaining items",
@@ -275,7 +276,7 @@
     "cleanupAttention": "Resolve failed operations in Background jobs before retrying.",
     "allExtras": "Remove all duplicates",
     "loadingExtras": "Counting extra copies…",
-    "allReview": "Across the entire library, including folders outside your current folder, keep your chosen copy or the shortest path in each group. Move the rest to the recycle bin. Keep this window open while batches are queued.",
+    "allReview": "Across the entire library, including folders outside your current folder, keep your chosen copy or the shortest path in each group. Move the rest to the recycle bin. You can leave Storage. Keep this tab open until all batches are queued.",
     "queuedAll": "Queued {{done}} of {{total}} copies.",
     "stopQueue": "Stop adding batches",
     "missingThumb": "Open preview"

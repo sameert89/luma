@@ -100,8 +100,12 @@ it('shows paths and keeper by default, queues selected extras together, and refr
   expect(screen.queryByRole('button', { name: 'Copy/Two.jpg' })).not.toBeInTheDocument()
 })
 
-it('reviews all pages and queues only extra copies in bounded recyclable batches', async () => {
+it.each([false, true])('keeps queueing across navigation unless explicitly stopped (stop=%s)', async stop => {
   history.replaceState({}, '')
+  let release!: () => void
+  const firstBatch = new Promise<void>(resolve => {
+    release = resolve
+  })
   const candidates = Array.from({ length: 502 }, (_, i) => ({ id: i + 1, keepId: 1, hash: 'ABC', sizeBytes: 10 }))
   const batches: { removeId: number; keepId: number; permanent: boolean }[][] = []
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
@@ -110,6 +114,7 @@ it('reviews all pages and queues only extra copies in bounded recyclable batches
     if (url.includes('cleanup-batch')) {
       const batch = JSON.parse(String(init.body))
       batches.push(batch)
+      if (batches.length === 1) await firstBatch
       return Response.json(
         batch.map(({ removeId }: { removeId: number }) => ({ removeId, operationId: String(removeId) })),
       )
@@ -125,16 +130,32 @@ it('reviews all pages and queues only extra copies in bounded recyclable batches
       ])
     return Response.json([])
   })
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <Duplicates libraryName="Trips" libraryId={1} kind="all" writable preview={vi.fn()} locate={vi.fn()} />
-    </QueryClientProvider>,
-  )
+  const client = new QueryClient()
+  const open = () =>
+    render(
+      <QueryClientProvider client={client}>
+        <Duplicates libraryName="Trips" libraryId={1} kind="all" writable preview={vi.fn()} locate={vi.fn()} />
+      </QueryClientProvider>,
+    )
+  const view = open()
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: 'Remove all duplicates' }))
   await screen.findAllByText(/501 selected/)
   expect(batches).toHaveLength(0)
   await user.click(screen.getByRole('button', { name: 'Move to recycle bin' }))
+  await screen.findByRole('button', { name: 'Stop adding batches' })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  view.unmount()
+  open()
+  expect(await screen.findByRole('button', { name: 'Remove all duplicates' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Stop adding batches' })).toBeVisible()
+  if (stop) await user.click(screen.getByRole('button', { name: 'Stop adding batches' }))
+  release()
+  if (stop) {
+    await screen.findByText('Queued 100 of 501. Check Background jobs before retrying.')
+    expect(batches).toHaveLength(1)
+    return
+  }
   await screen.findByText('Queued 501 of 501 copies.')
   expect(batches.map(x => x.length)).toEqual([100, 100, 100, 100, 100, 1])
   expect(batches.flat().every(x => x.keepId === 1 && x.removeId !== 1 && x.permanent === false)).toBe(true)

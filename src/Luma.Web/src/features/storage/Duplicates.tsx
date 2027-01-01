@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, FolderOpen, Trash2 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { IconButton, QuietButton, Checkbox } from '../../components/ui/Controls'
@@ -10,6 +10,7 @@ import { request, errorMessage } from '../browse/api'
 import { bytes } from './chart'
 
 type Group = components['schemas']['DuplicateGroup']
+type QueueProgress = { done: number; total: number; controller?: AbortController; error?: string }
 type Candidate = components['schemas']['DuplicateCandidate']
 
 function DuplicateThumbnail({ group, preview }: { group: Group; preview: (id: number) => void }) {
@@ -70,7 +71,6 @@ export function Duplicates({ libraryName, libraryId, kind, writable, preview, lo
   )
   const { selected, pages, keep, expanded } = review
   const [plan, setPlan] = useState<Candidate[] | null>(null)
-  const [queued, setQueued] = useState(0)
   const stop = useRef(false)
   useEffect(() => {
     stop.current = false
@@ -80,7 +80,10 @@ export function Duplicates({ libraryName, libraryId, kind, writable, preview, lo
   }, [])
   const [message, setMessage] = useState('')
   const [dialog, setDialog] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [working, setBusy] = useState(false)
+  const queueKey = ['duplicate-queue', libraryId]
+  const { data: progress } = useQuery<QueueProgress>({ queryKey: queueKey, queryFn: skipToken, gcTime: Infinity })
+  const busy = working || !!progress?.controller
   const [permanent, setPermanent] = useState(false)
   const [batchIds, setBatchIds] = useState<string[]>([])
   const previousPending = useRef<Set<string>>(new Set())
@@ -114,14 +117,14 @@ export function Duplicates({ libraryName, libraryId, kind, writable, preview, lo
       void client.invalidateQueries({ queryKey: ['tasks'] })
     },
   })
-  const progress = job && { checked: job.processed, skipped: job.skipped }
+  const scanProgress = job && { checked: job.processed, skipped: job.skipped }
   const report =
     job?.state === 'queued'
       ? t('app:storage.queued')
       : scanning
-        ? t('app:storage.progress', progress)
+        ? t('app:storage.progress', scanProgress)
         : job?.state === 'completed'
-          ? t('app:storage.finished', progress)
+          ? t('app:storage.finished', scanProgress)
           : job?.state === 'cancelled'
             ? t('app:storage.stopped')
             : job
@@ -138,7 +141,13 @@ export function Duplicates({ libraryName, libraryId, kind, writable, preview, lo
     queryFn: ({ signal }) => request<CleanupStatus[]>('/api/storage/cleanup-status?libraryId=' + libraryId, signal),
     enabled: kind !== 'other',
     refetchInterval: query =>
-      busy || query.state.data?.some(isProcessing) ? 2000 : query.state.data?.some(isPending) ? 5000 : false,
+      progress?.controller
+        ? false
+        : working || query.state.data?.some(isProcessing)
+          ? 2000
+          : query.state.data?.some(isPending)
+            ? 5000
+            : false,
   })
   const pending = (cleanup.data ?? []).filter(isPending)
   const pendingPaths = new Map(pending.map(operation => [operation.source, operation]))
@@ -234,7 +243,6 @@ export function Duplicates({ libraryName, libraryId, kind, writable, preview, lo
       }
       if (!extras.length) setMessage(t('app:storage.noMatches'))
       else {
-        setQueued(0)
         setPlan(extras)
       }
     } catch (e) {
@@ -243,47 +251,66 @@ export function Duplicates({ libraryName, libraryId, kind, writable, preview, lo
       setBusy(false)
     }
   }
-  async function recycleAll(items: Candidate[]) {
-    stop.current = false
-    setBusy(true)
-    let done = 0
-    try {
-      while (done < items.length && !stop.current) {
-        const batch = items
-          .slice(done, done + 100)
-          .map(({ id, keepId, hash }) => ({ libraryId, removeId: id, keepId, hash, permanent: false }))
-        const results = await request<CleanupResult[]>('/api/storage/cleanup-batch', undefined, 'POST', batch)
-        const accepted = results.filter(x => x.operationId)
-        done += accepted.length
-        setQueued(done)
-        void client.invalidateQueries({ queryKey: ['tasks'] })
-        if (accepted.length !== batch.length) break
-        // Drain each chunk before submitting more to the bounded file queue.
-        const ids = new Set(accepted.map(x => x.operationId))
-        while (done < items.length && !stop.current) {
-          const current = await cleanup.refetch({ throwOnError: true })
-          const activeBatch = current.data?.filter(x => ids.has(x.id)) ?? []
-          if (activeBatch.some(x => ['failed', 'cancelled', 'needsAttention'].includes(x.state))) {
-            stop.current = true
+  // The mutation outlives the Storage route. Keep only progress in the shared
+  // cache and stop submitting work if logout clears the session.
+  const queue = useMutation({
+    mutationKey: ['background-task', 'duplicate-queue', libraryId],
+    gcTime: 0,
+    retry: false,
+    mutationFn: async ({ items, controller }: { items: Candidate[]; controller: AbortController }) => {
+      const total = items.length
+      const current = () => client.getQueryData<QueueProgress>(queueKey)?.controller === controller
+      const running = () => current() && !controller.signal.aborted
+      let done = 0
+      let error = ''
+      try {
+        while (done < total && running()) {
+          const batch = items
+            .slice(done, done + 100)
+            .map(({ id, keepId, hash }) => ({ libraryId, removeId: id, keepId, hash, permanent: false }))
+          const results = await request<CleanupResult[]>('/api/storage/cleanup-batch', undefined, 'POST', batch)
+          if (!current()) return
+          const accepted = results.filter(x => x.operationId)
+          done += accepted.length
+          client.setQueryData(queueKey, { done, total, controller })
+          void client.invalidateQueries({ queryKey: ['tasks'] })
+          if (accepted.length !== batch.length) {
+            error = results.find(x => x.error)?.error ?? ''
             break
           }
-          if (!activeBatch.some(isProcessing)) break
-          await new Promise(resolve => setTimeout(resolve, 1500))
+          // Poll independently of the mounted view and drain each chunk.
+          const ids = new Set(accepted.map(x => x.operationId))
+          while (done < total && running()) {
+            const operations = await request<CleanupStatus[]>('/api/storage/cleanup-status?libraryId=' + libraryId)
+            if (!current()) return
+            client.setQueryData(cleanupKey, operations)
+            const activeBatch = operations.filter(x => ids.has(x.id))
+            if (activeBatch.some(x => ['failed', 'cancelled', 'needsAttention'].includes(x.state))) {
+              controller.abort()
+              break
+            }
+            if (!activeBatch.some(isProcessing)) break
+            await new Promise(resolve => setTimeout(resolve, 1500))
+          }
+        }
+      } catch (e) {
+        error = errorMessage(e)
+      } finally {
+        if (current()) {
+          client.setQueryData(queueKey, { done, total, error })
+          void client.invalidateQueries({ queryKey: cleanupKey })
+          void client.invalidateQueries({ queryKey: ['storage', libraryId] })
         }
       }
-      setMessage(
-        t(done === items.length ? 'app:storage.queuedAll' : 'app:storage.partial', { done, total: items.length }),
-      )
-    } catch (e) {
-      setMessage(t('app:storage.partial', { done, total: items.length }) + ' ' + errorMessage(e))
-    } finally {
-      stop.current = false
-      setBusy(false)
-      setPlan(null)
-      setReview(previous => ({ ...previous, pages: [], selected: [] }))
-      void client.invalidateQueries({ queryKey: cleanupKey })
-      void client.invalidateQueries({ queryKey: duplicateKey })
-    }
+    },
+  })
+  function recycleAll(items: Candidate[]) {
+    if (client.getQueryData<QueueProgress>(queueKey)?.controller) return
+    const controller = new AbortController()
+    client.setQueryData(queueKey, { done: 0, total: items.length, controller })
+    setPlan(null)
+    setReview(previous => ({ ...previous, pages: [], selected: [] }))
+    queue.mutate({ items, controller })
   }
   async function clean() {
     setBusy(true)
@@ -347,6 +374,22 @@ export function Duplicates({ libraryName, libraryId, kind, writable, preview, lo
           {report}
         </p>
       )}
+      {progress && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <p role="status">
+            {t(
+              progress.controller || progress.done === progress.total
+                ? 'app:storage.queuedAll'
+                : 'app:storage.partialCleanup',
+              { done: progress.done, total: progress.total },
+            )}{' '}
+            {progress.error}
+          </p>
+          {progress.controller && (
+            <QuietButton onClick={() => progress.controller?.abort()}>{t('app:storage.stopQueue')}</QuietButton>
+          )}
+        </div>
+      )}
       {message && (
         <p role="status" className="text-sm">
           {message}
@@ -390,7 +433,7 @@ export function Duplicates({ libraryName, libraryId, kind, writable, preview, lo
                   disabled={busy || scanning || !!pending.length || !cleanup.isSuccess}
                   onClick={() => void reviewAll()}
                 >
-                  {t(busy && !plan && !dialog ? 'app:storage.loadingExtras' : 'app:storage.allExtras')}
+                  {t(working && !plan && !dialog ? 'app:storage.loadingExtras' : 'app:storage.allExtras')}
                 </QuietButton>
                 <QuietButton disabled={busy || selected.length >= 500} onClick={() => extras(groups)}>
                   {t('app:storage.selectPage')}
@@ -571,7 +614,7 @@ export function Duplicates({ libraryName, libraryId, kind, writable, preview, lo
         sheet
         open={!!plan}
         onOpenChange={open => {
-          if (!open && !busy) setPlan(null)
+          if (!open) setPlan(null)
         }}
         title={t('app:storage.allExtras')}
         description={t('app:storage.selected', {
@@ -591,22 +634,9 @@ export function Duplicates({ libraryName, libraryId, kind, writable, preview, lo
               })}
             </p>
             <p>{t('app:storage.allReview')}</p>
-            {busy ? (
-              <>
-                <p role="status">{t('app:storage.queuedAll', { done: queued, total: plan.length })}</p>
-                <QuietButton
-                  onClick={() => {
-                    stop.current = true
-                  }}
-                >
-                  {t('app:storage.stopQueue')}
-                </QuietButton>
-              </>
-            ) : (
-              <Button disabled={!writable || scanning || !!pending.length} onClick={() => void recycleAll(plan)}>
-                {t('app:storage.trash')}
-              </Button>
-            )}
+            <Button disabled={busy || !writable || scanning || !!pending.length} onClick={() => recycleAll(plan)}>
+              {t('app:storage.trash')}
+            </Button>
           </div>
         )}
       </Modal>
