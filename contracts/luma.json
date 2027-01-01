@@ -940,6 +940,22 @@
             }
           },
           {
+            "name": "minDurationSeconds",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "maxDurationSeconds",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
             "name": "minSizeBytes",
             "in": "query",
             "schema": {
@@ -1227,6 +1243,22 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "minDurationSeconds",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "maxDurationSeconds",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
             }
           },
           {
@@ -1713,6 +1745,22 @@
             }
           },
           {
+            "name": "minDurationSeconds",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "maxDurationSeconds",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
             "name": "minSizeBytes",
             "in": "query",
             "schema": {
@@ -2032,6 +2080,22 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "minDurationSeconds",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "maxDurationSeconds",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
             }
           },
           {
@@ -3210,6 +3274,57 @@
         }
       }
     },
+    "/api/storage/duplicate-candidates": {
+      "get": {
+        "tags": [
+          "Duplicates"
+        ],
+        "operationId": "DuplicateCandidates",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DuplicateCandidate"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/storage/cleanup-batch": {
       "post": {
         "tags": [
@@ -4045,6 +4160,22 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "minDurationSeconds",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "maxDurationSeconds",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
             }
           },
           {
@@ -6145,6 +6276,32 @@
           }
         }
       },
+      "DuplicateCandidate": {
+        "required": [
+          "id",
+          "keepId",
+          "hash",
+          "sizeBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "keepId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "DuplicateCleanupStatus": {
         "required": [
           "id",
@@ -7240,6 +7397,16 @@
           },
           "dateTo": {
             "type": "string",
+            "nullable": true
+          },
+          "minDurationSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "maxDurationSeconds": {
+            "type": "integer",
+            "format": "int64",
             "nullable": true
           },
           "minSizeBytes": {

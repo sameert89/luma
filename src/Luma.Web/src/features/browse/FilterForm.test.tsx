@@ -120,7 +120,7 @@ it('opens every applied section including zero and false filters and stays open 
   )
   const open = () =>
     Array.from(container.querySelectorAll('details[open] summary span:first-of-type'), el => el.textContent)
-  expect(open()).toEqual(['Media', 'Search and folders', 'Date', 'Size and dimensions'])
+  expect(open()).toEqual(['Media', 'Search and folders', 'Date', 'Size, duration and dimensions'])
   await userEvent.clear(screen.getByLabelText('Search text'))
   expect(open()).toContain('Search and folders')
 })

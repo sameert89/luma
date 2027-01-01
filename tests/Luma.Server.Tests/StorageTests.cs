@@ -52,6 +52,10 @@ public sealed class StorageTests
         }
         Directory.Move(f.Root.Path, f.Root.Path + "-offline");
         var first = await Duplicates.GroupsAsync(f.Database, 1, "all", null, null, default, 51);
+        var candidates = await Duplicates.CandidatesAsync(f.Database, 1, "image", 0, default);
+        Assert.Equal(55, candidates.Count(x => x.Id != x.KeepId));
+        Assert.Empty(await Duplicates.CandidatesAsync(f.Database, 1, "video", 0, default));
+        Assert.Empty(await Duplicates.CandidatesAsync(f.Database, 1, "all", candidates[^1].Id, default));
         Assert.Equal(51, first.Length);
         var last = first[49];
         var next = await Duplicates.GroupsAsync(f.Database, 1, "all", last.ExtraBytes, last.Hash, default, 51);

@@ -60,6 +60,7 @@ export function FileToolbar({
   selectedFolders = new Set<number>(),
   onQueued,
   onClipboard,
+  folderName,
   compact = false,
 }: {
   libraryId?: number
@@ -68,6 +69,7 @@ export function FileToolbar({
   selectedFolders?: Set<number>
   onQueued?: () => void
   onClipboard?: () => void
+  folderName?: string
   compact?: boolean
 }) {
   const capabilities = useCapabilities().data
@@ -79,6 +81,8 @@ export function FileToolbar({
   })
   const [dialog, setDialog] = useState<'mkdir' | 'delete' | 'upload' | null>(null)
   const [name, setName] = useState('')
+  const [confirmation, setConfirmation] = useState('')
+  const confirmText = folderName ?? String(selectedFolders.size)
   const permanentId = useId()
   const [permanent, setPermanent] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -222,7 +226,7 @@ export function FileToolbar({
     }
   }
   useEffect(() => {
-    if (!writable || dialog || compact) return
+    if (!writable || dialog || folderName) return
     function shortcuts(event: KeyboardEvent) {
       if (
         working ||
@@ -244,6 +248,7 @@ export function FileToolbar({
         }
       } else if (event.key === 'Delete' && count) {
         event.preventDefault()
+        setConfirmation('')
         setPermanent(false)
         setDialog('delete')
       }
@@ -257,7 +262,13 @@ export function FileToolbar({
       <div
         role="group"
         aria-label={t('files:fileToolbar.fileActions')}
-        className="flex flex-wrap items-center gap-1 border-t border-line pt-2"
+        className={
+          compact
+            ? folderName
+              ? 'contents'
+              : 'flex items-center gap-1 overflow-x-auto [&>button]:shrink-0 [&>button]:px-2'
+            : 'flex flex-wrap items-center gap-1 border-t border-line pt-2'
+        }
       >
         <QuietButton disabled={working || !count} onClick={() => void capture('move')}>
           <Scissors className="size-4" />
@@ -291,12 +302,13 @@ export function FileToolbar({
         <QuietButton
           disabled={working || !count}
           onClick={() => {
+            setConfirmation('')
             setPermanent(false)
             setDialog('delete')
           }}
         >
           <Trash2 className="size-4" />
-          {t('files:fileToolbar.delete')}
+          {t(folderName ? 'files:fileToolbar.deleteFolder' : 'files:fileToolbar.delete')}
         </QuietButton>
         {!compact && (
           <>
@@ -348,12 +360,14 @@ export function FileToolbar({
           dialog === 'mkdir'
             ? t('files:fileToolbar.newFolder')
             : dialog === 'delete'
-              ? t('files:fileToolbar.deleteSelectedItems')
+              ? t(folderName ? 'files:fileToolbar.deleteFolder' : 'files:fileToolbar.deleteSelectedItems')
               : t('files:fileToolbar.upload')
         }
         description={
           dialog === 'delete'
-            ? t('files:fileToolbar.selectedForDeletion', { count })
+            ? folderName
+              ? t('files:fileToolbar.entireFolder', { name: folderName })
+              : t('files:fileToolbar.selectedForDeletion', { count })
             : t('files:fileToolbar.in', { value1: location.data?.relativePath || '/' })
         }
       >
@@ -376,11 +390,32 @@ export function FileToolbar({
           )}
           {dialog === 'delete' && (
             <>
+              <p className="break-words font-medium">
+                {folderName
+                  ? t('files:fileToolbar.entireFolder', { name: folderName })
+                  : t('files:fileToolbar.selectedForDeletion', { count })}
+              </p>
               <label htmlFor={permanentId} className="flex items-center gap-2 text-sm">
                 <Checkbox id={permanentId} checked={permanent} onChange={event => setPermanent(event.target.checked)} />
                 {t('files:fileToolbar.permanentlyDeleteThisCannotBeUndone')}
               </label>
-              <QuietButton disabled={working} onClick={() => void execute('delete')}>
+              {selectedFolders.size > 0 && permanent && (
+                <Field
+                  label={t(folderName ? 'files:fileToolbar.typeName' : 'files:fileToolbar.typeCount', {
+                    value: confirmText,
+                  })}
+                >
+                  <Input
+                    autoComplete="off"
+                    value={confirmation}
+                    onChange={event => setConfirmation(event.target.value)}
+                  />
+                </Field>
+              )}
+              <QuietButton
+                disabled={working || (permanent && selectedFolders.size > 0 && confirmation !== confirmText)}
+                onClick={() => void execute('delete')}
+              >
                 {busy
                   ? t('files:fileToolbar.queuing')
                   : permanent
@@ -403,7 +438,7 @@ export function FileToolbar({
   )
 }
 
-export function RecycleBinSettings() {
+export function RecycleBinSettings({ initialLibrary }: { initialLibrary?: number } = {}) {
   const capabilities = useCapabilities().data
   const libraries = useQuery({
     queryKey: ['libraries'],
@@ -412,13 +447,17 @@ export function RecycleBinSettings() {
   const [open, setOpen] = useState(false)
   const [chosen, setChosen] = useState<number>()
   const available = capabilities?.libraries?.filter(item => item.writable) ?? []
-  const libraryId = chosen ?? available[0]?.libraryId
+  const libraryId =
+    chosen ?? available.find(item => item.libraryId === initialLibrary)?.libraryId ?? available[0]?.libraryId
   return (
     <>
-      <QuietButton disabled={!capabilities?.accessConfigured || !available.length} onClick={() => setOpen(true)}>
+      <IconButton
+        label={t('files:fileToolbar.recycleBin')}
+        disabled={!capabilities?.accessConfigured || !available.length}
+        onClick={() => setOpen(true)}
+      >
         <Trash2 className="size-4" />
-        {t('files:fileToolbar.recycleBin')}
-      </QuietButton>
+      </IconButton>
       <Modal
         open={open}
         onOpenChange={setOpen}

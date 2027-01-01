@@ -113,7 +113,11 @@
     "loading": "Loading…",
     "pasting": "Pasting…",
     "addingToJobs": "Adding files to Background jobs…",
-    "waitingToPaste": "Waiting to paste…"
+    "waitingToPaste": "Waiting to paste…",
+    "deleteFolder": "Delete entire folder",
+    "entireFolder": "Delete “{{name}}” and everything inside it, including all subfolders?",
+    "typeName": "Type “{{value}}” to permanently delete the entire folder.",
+    "typeCount": "Type the folder count ({{value}}) to permanently delete the selection and all folder contents."
   },
   "renameFileAction": {
     "selectOneFileOrFolderToRename": "Select one file or folder to rename.",

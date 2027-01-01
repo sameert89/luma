@@ -112,6 +112,7 @@ export function FolderActions({
               {extraActions?.(() => setPanel(null))}
               {!root && (
                 <FileToolbar
+                  folderName={folder.name}
                   compact
                   libraryId={folder.libraryId}
                   selectedFolders={new Set([folder.id])}

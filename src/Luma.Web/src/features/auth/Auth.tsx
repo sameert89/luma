@@ -303,13 +303,7 @@ export function AccountAvatar({ username, className }: { username: string; class
   )
 }
 
-export function AccountButton({
-  onSettings,
-  onAdministration,
-}: {
-  onSettings?: () => void
-  onAdministration?: () => void
-}) {
+export function AccountButton({ onSettings }: { onSettings?: () => void }) {
   const auth = useAuth()
   const [open, setOpen] = useState(false)
   const afterClose = useRef<(() => void) | undefined>(undefined)
@@ -358,18 +352,6 @@ export function AccountButton({
               >
                 <Settings className="size-4" />
                 {t('app:auth.settings')}
-              </QuietButton>
-            )}
-            {onAdministration && (
-              <QuietButton
-                className="justify-start"
-                onClick={() => {
-                  afterClose.current = onAdministration
-                  setOpen(false)
-                }}
-              >
-                <LockKeyhole className="size-4" />
-                {t('app:auth.administration')}
               </QuietButton>
             )}
             <QuietButton

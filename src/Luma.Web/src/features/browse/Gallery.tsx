@@ -439,7 +439,7 @@ export function Gallery({
                             className="size-12 shrink-0 rounded object-cover bg-canvas"
                           />
                           <span className="min-w-0 flex-1">
-                            <span title={item.fileName} className="line-clamp-3 break-all text-sm font-medium">
+                            <span title={item.fileName} className="block truncate text-sm font-medium">
                               {item.fileName}
                             </span>
                             <span className="block truncate text-xs text-muted lg:hidden">
@@ -458,7 +458,7 @@ export function Gallery({
                           </span>
                         </button>
                         {!selecting && <CompatibilityBadge item={item} onOpen={() => onOpen(item)} />}
-                        <div className="flex w-10 shrink-0 justify-center">
+                        <div className="mr-2 flex w-11 shrink-0 justify-center">
                           {selecting ? (
                             <Checkbox
                               aria-label={t('browse:gallery.select', { value1: item.fileName })}

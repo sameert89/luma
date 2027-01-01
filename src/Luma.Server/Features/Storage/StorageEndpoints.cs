@@ -24,6 +24,7 @@ public static class StorageEndpoints
         api.MapPost("/api/storage/scan", Duplicates.ScanAsync).AddEndpointFilter<SameOriginFilter>().WithName("ScanDuplicates");
         api.MapGet("/api/storage/duplicates", Duplicates.GroupsAsync).WithName("GetDuplicates");
         api.MapPost("/api/storage/cleanup", Duplicates.QueueAsync).AddEndpointFilter<MutationAccessFilter>().WithName("CleanDuplicate");
+        api.MapGet("/api/storage/duplicate-candidates", Duplicates.CandidatesAsync).WithName("DuplicateCandidates");
         api.MapPost("/api/storage/cleanup-batch", Duplicates.QueueBatchAsync).AddEndpointFilter<MutationAccessFilter>().WithName("CleanDuplicates");
         api.MapGet("/api/storage/cleanup-status", Duplicates.CleanupStatusAsync).WithName("GetDuplicateCleanupStatus");
     }

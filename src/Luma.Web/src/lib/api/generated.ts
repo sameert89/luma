@@ -848,6 +848,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/storage/duplicate-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DuplicateCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/storage/cleanup-batch": {
         parameters: {
             query?: never;
@@ -2031,6 +2047,15 @@ export interface components {
             username: string;
             password: string;
         };
+        DuplicateCandidate: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            keepId: number;
+            hash: string;
+            /** Format: int64 */
+            sizeBytes: number;
+        };
         DuplicateCleanupStatus: {
             id: string;
             source: string;
@@ -2361,6 +2386,10 @@ export interface components {
             extension?: string[] | null;
             dateFrom?: string | null;
             dateTo?: string | null;
+            /** Format: int64 */
+            minDurationSeconds?: number | null;
+            /** Format: int64 */
+            maxDurationSeconds?: number | null;
             /** Format: int64 */
             minSizeBytes?: number | null;
             /** Format: int64 */
@@ -3538,6 +3567,8 @@ export interface operations {
                 extension?: string[];
                 dateFrom?: string;
                 dateTo?: string;
+                minDurationSeconds?: number;
+                maxDurationSeconds?: number;
                 minSizeBytes?: number;
                 maxSizeBytes?: number;
                 orientation?: string;
@@ -3594,6 +3625,8 @@ export interface operations {
                 extension?: string[];
                 dateFrom?: string;
                 dateTo?: string;
+                minDurationSeconds?: number;
+                maxDurationSeconds?: number;
                 minSizeBytes?: number;
                 maxSizeBytes?: number;
                 orientation?: string;
@@ -3781,6 +3814,8 @@ export interface operations {
                 extension?: string[];
                 dateFrom?: string;
                 dateTo?: string;
+                minDurationSeconds?: number;
+                maxDurationSeconds?: number;
                 minSizeBytes?: number;
                 maxSizeBytes?: number;
                 orientation?: string;
@@ -3858,6 +3893,8 @@ export interface operations {
                 extension?: string[];
                 dateFrom?: string;
                 dateTo?: string;
+                minDurationSeconds?: number;
+                maxDurationSeconds?: number;
                 minSizeBytes?: number;
                 maxSizeBytes?: number;
                 orientation?: string;
@@ -4723,6 +4760,30 @@ export interface operations {
             };
         };
     };
+    DuplicateCandidates: {
+        parameters: {
+            query: {
+                libraryId: number;
+                kind: string;
+                after: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateCandidate"][];
+                };
+            };
+        };
+    };
     CleanDuplicates: {
         parameters: {
             query?: never;
@@ -5177,6 +5238,8 @@ export interface operations {
                 extension?: string[];
                 dateFrom?: string;
                 dateTo?: string;
+                minDurationSeconds?: number;
+                maxDurationSeconds?: number;
                 minSizeBytes?: number;
                 maxSizeBytes?: number;
                 orientation?: string;

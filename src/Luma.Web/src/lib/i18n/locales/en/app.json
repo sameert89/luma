@@ -211,11 +211,11 @@
     "other": "Others",
     "files": "Files",
     "refresh": "Refresh storage",
-    "partial": "Run a full library scan to include unsupported files in Others.",
+    "partial": "Queued {{done}} of {{total}}. Check Background jobs before retrying.",
     "loading": "Loading storage…",
     "indexed": "Indexed",
     "remaining": "Remaining items",
-    "threshold": "The chart shows up to eight files of 100 MB or more.",
+    "threshold": "The chart shows the eight largest files.",
     "largestFiles": "Largest files",
     "largestFolders": "Largest folders",
     "jump": "Jump to duplicates",
@@ -272,7 +272,13 @@
     "queueing": "Submitting cleanup…",
     "batchRejected": "Queued {{queued}} copies; {{rejected}} were not queued.",
     "cleanupProgress": "{{pending}} pending · {{completed}} completed · {{failed}} need attention or were cancelled",
-    "cleanupAttention": "Resolve failed operations in Background jobs before retrying."
+    "cleanupAttention": "Resolve failed operations in Background jobs before retrying.",
+    "allExtras": "Remove all duplicates",
+    "loadingExtras": "Counting extra copies…",
+    "allReview": "Across the entire library, including folders outside your current folder, keep your chosen copy or the shortest path in each group. Move the rest to the recycle bin. Keep this window open while batches are queued.",
+    "queuedAll": "Queued {{done}} of {{total}} copies.",
+    "stopQueue": "Stop adding batches",
+    "missingThumb": "Open preview"
   },
   "auth": {
     "retry": "Try again",

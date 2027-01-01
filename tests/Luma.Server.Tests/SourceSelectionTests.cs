@@ -26,6 +26,25 @@ public sealed class SourceSelectionTests
         finally { Directory.Move(offline, f.Root.Path); }
     }
     [Fact]
+    public async Task Restored_folder_reappears_and_scoped_suggestions_respect_duration()
+    {
+        await using var f = await PipelineFixture.CreateAsync();
+        Directory.CreateDirectory(Path.Combine(f.Root.Path, "Back"));
+        await f.CreateImageAsync("Back/clip.jpg");
+        await f.CreateImageAsync("clip-other.jpg");
+        await f.ScanAsync();
+        await using var db = await f.Database.OpenAsync(default);
+        await db.ExecuteAsync("UPDATE Folders SET Recycled=1 WHERE RelativePath='Back'; UPDATE Media SET Availability='missing'");
+        await f.ScanAsync();
+        var folder = await db.QuerySingleAsync<long>("SELECT Id FROM Folders WHERE RelativePath='Back' AND Missing=0 AND Recycled=0");
+        await db.ExecuteAsync("UPDATE Media SET MediaType='video',DurationMs=2000");
+        var scope = new MediaQuery { FolderId = folder, Recursive = true, MinDurationSeconds = 2, MaxDurationSeconds = 2 };
+        Assert.Equal("clip.jpg", Assert.Single(await SearchSuggestions.SuggestAsync(f.Database, "clip", 8, default, scope: scope)).Label);
+        Assert.Empty(await SearchSuggestions.SuggestAsync(f.Database, "clip", 8, default, scope: scope with { MinDurationSeconds = null, MaxDurationSeconds = 1 }));
+        Assert.Throws<ApiRequestException>(() => (scope with { MinDurationSeconds = 3 }).Normalize());
+    }
+
+    [Fact]
     public async Task Flick_suggestions_exclude_photos_and_comic_suggestions_also_match_authors()
     {
         await using var f = await PipelineFixture.CreateAsync();

@@ -169,7 +169,7 @@ describe('browsing shell', () => {
     await screen.findByText('2 selected')
     expect(card).toHaveAttribute('aria-pressed', 'true')
     expect(window.location.search).toContain('folderId=2')
-    expect(screen.queryByRole('button', { name: 'Folder actions for Holiday' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Folder actions for/ })).not.toBeInTheDocument()
   })
 
   it('restores the last screen and filters when the PWA relaunches at its start URL', async () => {
@@ -1240,7 +1240,7 @@ it('organizes settings under consistent headings without an installation panel',
   expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', 'https://github.com/sameert89/luma')
   expect(screen.queryByText('Install Luma')).not.toBeInTheDocument()
   expect(screen.getAllByRole('heading').at(-1)).toHaveTextContent('About')
-  expect(screen.getByRole('button', { name: 'Recycle bin' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Recycle bin' })).not.toBeInTheDocument()
 })
 
 describe('help', () => {

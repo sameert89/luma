@@ -10,6 +10,40 @@ import { request, errorMessage } from '../browse/api'
 import { bytes } from './chart'
 
 type Group = components['schemas']['DuplicateGroup']
+type Candidate = components['schemas']['DuplicateCandidate']
+
+function DuplicateThumbnail({ group, preview }: { group: Group; preview: (id: number) => void }) {
+  const [attempt, setAttempt] = useState(0)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!failed || attempt >= 5) return
+    const timer = setTimeout(
+      () => {
+        setAttempt(n => n + 1)
+        setFailed(false)
+      },
+      attempt < 2 ? 2000 : 10000,
+    )
+    return () => clearTimeout(timer)
+  }, [failed, attempt])
+  const item = group.copies[attempt % group.copies.length]
+  return (
+    <IconButton label={t('app:storage.missingThumb')} onClick={() => preview(item.id)}>
+      {failed ? (
+        <FolderOpen className="size-5" />
+      ) : (
+        <img
+          loading="lazy"
+          className="size-11 rounded-lg object-cover"
+          src={'/api/media/' + item.id + '/cache/' + item.sourceRevision + '/thumbnail?retry=' + attempt}
+          alt=""
+          onError={() => setFailed(true)}
+        />
+      )}
+    </IconButton>
+  )
+}
+
 type Scan = components['schemas']['DuplicateScan']
 type CleanupStatus = components['schemas']['DuplicateCleanupStatus']
 type CleanupResult = components['schemas']['CleanupResult']
@@ -18,6 +52,7 @@ const isPending = (operation: CleanupStatus) => !['completed', 'cancelled', 'fai
 const isProcessing = (operation: CleanupStatus) => isPending(operation) && operation.state !== 'needsAttention'
 const active = (scan?: Scan) => scan?.state === 'queued' || scan?.state === 'running'
 type Props = {
+  libraryName?: string
   libraryId: number
   kind: string
   writable: boolean
@@ -26,7 +61,7 @@ type Props = {
 }
 type Review = { key: string; pages: string[]; selected: number[]; keep: Record<string, number>; expanded: string[] }
 
-export function Duplicates({ libraryId, kind, writable, preview, locate }: Props) {
+export function Duplicates({ libraryName, libraryId, kind, writable, preview, locate }: Props) {
   const key = libraryId + kind
   const [review, setReview] = useState<Review>(() =>
     history.state?.review?.key === key
@@ -34,6 +69,15 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
       : { key, pages: [], selected: [], keep: {}, expanded: [] },
   )
   const { selected, pages, keep, expanded } = review
+  const [plan, setPlan] = useState<Candidate[] | null>(null)
+  const [queued, setQueued] = useState(0)
+  const stop = useRef(false)
+  useEffect(() => {
+    stop.current = false
+    return () => {
+      stop.current = true
+    }
+  }, [])
   const [message, setMessage] = useState('')
   const [dialog, setDialog] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -162,6 +206,85 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
     const ids = list.filter(g => !blocked(g)).flatMap(g => g.copies.filter(x => x.id !== retained(g).id).map(x => x.id))
     setReview({ ...review, selected: Array.from(new Set([...selected, ...ids])).slice(0, 500) })
   }
+  async function reviewAll() {
+    setBusy(true)
+    setMessage('')
+    try {
+      const byGroup = new Map<string, Candidate[]>()
+      let after = 0
+      while (!stop.current) {
+        const page = await request<Candidate[]>(
+          '/api/storage/duplicate-candidates?libraryId=' + libraryId + '&kind=' + kind + '&after=' + after,
+        )
+        for (const item of page) {
+          const key = item.hash + '/' + item.sizeBytes
+          const list = byGroup.get(key) ?? []
+          list.push(item)
+          byGroup.set(key, list)
+        }
+        if (page.length < 500) break
+        after = page[page.length - 1].id
+      }
+      const extras: Candidate[] = []
+      for (const copies of byGroup.values()) {
+        const first = copies[0]
+        const keeper = copies.find(x => x.id === keep[first.hash]) ?? copies.find(x => x.id === first.keepId)
+        if (!keeper) continue
+        for (const copy of copies) if (copy.id !== keeper.id) extras.push({ ...copy, keepId: keeper.id })
+      }
+      if (!extras.length) setMessage(t('app:storage.noMatches'))
+      else {
+        setQueued(0)
+        setPlan(extras)
+      }
+    } catch (e) {
+      setMessage(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function recycleAll(items: Candidate[]) {
+    stop.current = false
+    setBusy(true)
+    let done = 0
+    try {
+      while (done < items.length && !stop.current) {
+        const batch = items
+          .slice(done, done + 100)
+          .map(({ id, keepId, hash }) => ({ libraryId, removeId: id, keepId, hash, permanent: false }))
+        const results = await request<CleanupResult[]>('/api/storage/cleanup-batch', undefined, 'POST', batch)
+        const accepted = results.filter(x => x.operationId)
+        done += accepted.length
+        setQueued(done)
+        void client.invalidateQueries({ queryKey: ['tasks'] })
+        if (accepted.length !== batch.length) break
+        // Drain each chunk before submitting more to the bounded file queue.
+        const ids = new Set(accepted.map(x => x.operationId))
+        while (done < items.length && !stop.current) {
+          const current = await cleanup.refetch({ throwOnError: true })
+          const activeBatch = current.data?.filter(x => ids.has(x.id)) ?? []
+          if (activeBatch.some(x => ['failed', 'cancelled', 'needsAttention'].includes(x.state))) {
+            stop.current = true
+            break
+          }
+          if (!activeBatch.some(isProcessing)) break
+          await new Promise(resolve => setTimeout(resolve, 1500))
+        }
+      }
+      setMessage(
+        t(done === items.length ? 'app:storage.queuedAll' : 'app:storage.partial', { done, total: items.length }),
+      )
+    } catch (e) {
+      setMessage(t('app:storage.partial', { done, total: items.length }) + ' ' + errorMessage(e))
+    } finally {
+      stop.current = false
+      setBusy(false)
+      setPlan(null)
+      setReview(previous => ({ ...previous, pages: [], selected: [] }))
+      void client.invalidateQueries({ queryKey: cleanupKey })
+      void client.invalidateQueries({ queryKey: duplicateKey })
+    }
+  }
   async function clean() {
     setBusy(true)
     try {
@@ -213,7 +336,7 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{t('app:storage.duplicates')}</h2>
         {kind !== 'other' && (
-          <QuietButton disabled={scan.isPending || status.isPending} onClick={() => scan.mutate()}>
+          <QuietButton disabled={busy || scan.isPending || status.isPending} onClick={() => scan.mutate()}>
             {t(scanning ? 'app:storage.stop' : 'app:storage.scan')}
           </QuietButton>
         )}
@@ -262,9 +385,17 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <span>{t('app:storage.extra', { size: bytes(groups.reduce((n, g) => n + g.extraBytes, 0)) })}</span>
             {writable && (
-              <QuietButton disabled={busy || selected.length >= 500} onClick={() => extras(groups)}>
-                {t('app:storage.selectPage')}
-              </QuietButton>
+              <>
+                <QuietButton
+                  disabled={busy || scanning || !!pending.length || !cleanup.isSuccess}
+                  onClick={() => void reviewAll()}
+                >
+                  {t(busy && !plan && !dialog ? 'app:storage.loadingExtras' : 'app:storage.allExtras')}
+                </QuietButton>
+                <QuietButton disabled={busy || selected.length >= 500} onClick={() => extras(groups)}>
+                  {t('app:storage.selectPage')}
+                </QuietButton>
+              </>
             )}
           </div>
           {groups.map(g => {
@@ -279,12 +410,7 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
             return (
               <article key={g.hash} className="rounded-xl border border-line bg-surface p-3">
                 <div className="flex items-center gap-3 pb-3">
-                  <img
-                    loading="lazy"
-                    className="size-12 rounded-lg object-cover"
-                    src={'/api/media/' + keeper.id + '/cache/' + keeper.sourceRevision + '/thumbnail'}
-                    alt=""
-                  />
+                  <DuplicateThumbnail group={g} preview={preview} />
                   <div className="min-w-0 flex-1">
                     <strong className="block break-all">{keeper.relativePath.split('/').pop()}</strong>
                     <span className="text-sm text-muted">
@@ -443,6 +569,49 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
       )}
       <Modal
         sheet
+        open={!!plan}
+        onOpenChange={open => {
+          if (!open && !busy) setPlan(null)
+        }}
+        title={t('app:storage.allExtras')}
+        description={t('app:storage.selected', {
+          n: plan?.length ?? 0,
+          size: bytes(plan?.reduce((sum, x) => sum + x.sizeBytes, 0) ?? 0),
+        })}
+      >
+        {plan && (
+          <div className="space-y-4 p-5">
+            <strong className="block break-words">
+              {libraryName} · {t('app:storage.' + kind)}
+            </strong>
+            <p>
+              {t('app:storage.selected', {
+                n: plan.length,
+                size: bytes(plan.reduce((sum, x) => sum + x.sizeBytes, 0)),
+              })}
+            </p>
+            <p>{t('app:storage.allReview')}</p>
+            {busy ? (
+              <>
+                <p role="status">{t('app:storage.queuedAll', { done: queued, total: plan.length })}</p>
+                <QuietButton
+                  onClick={() => {
+                    stop.current = true
+                  }}
+                >
+                  {t('app:storage.stopQueue')}
+                </QuietButton>
+              </>
+            ) : (
+              <Button disabled={!writable || scanning || !!pending.length} onClick={() => void recycleAll(plan)}>
+                {t('app:storage.trash')}
+              </Button>
+            )}
+          </div>
+        )}
+      </Modal>
+      <Modal
+        sheet
         open={dialog}
         onOpenChange={v => {
           if (!busy) setDialog(v)
@@ -450,7 +619,7 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
         title={t(permanent ? 'app:storage.deleteConfirm' : 'app:storage.review')}
         description={summary}
       >
-        <div className="space-y-3 p-5 text-sm">
+        <div className="min-h-0 overflow-y-auto space-y-3 p-5 text-sm">
           {groups
             .filter(group => removals.some(removal => removal.hash === group.hash))
             .map(group => (
@@ -469,6 +638,9 @@ export function Duplicates({ libraryId, kind, writable, preview, locate }: Props
                 </div>
               </div>
             ))}
+        </div>
+        <div className="sticky bottom-0 shrink-0 space-y-2 border-t border-line bg-canvas p-4">
+          <p className="text-sm">{summary}</p>
           {!permanent && (
             <QuietButton disabled={busy} className="text-danger" onClick={() => setPermanent(true)}>
               {t('app:storage.delete')}
